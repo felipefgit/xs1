@@ -86,7 +86,7 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <label class="chk">Formato
       <select id="nfmt" style="width:auto"><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
     <label class="chk">Variante do cabeçalho
-      <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option></select></label>
+      <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option><option value="C">C: tudo na linha do nome</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
     <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
     <label class="chk">Tamanho de cada envio
@@ -271,7 +271,9 @@ let notifId=1, registered=false, binding=false;
 async function sendLegacy(name,txt){
   // Formato observado: 05 03 [total][n] | 1º pacote: [tipo 01][len texto][len fone 00][len nome] + dados
   // dados = nome + texto. 1º pacote leva 12 bytes de dados, os seguintes 16.
-  const nm=utf(name).slice(0,32), tx=utf(txt).slice(0,160), data=[...nm,...tx];
+  const vC=$('nvar').value==='C'; let nm=utf(name).slice(0,32), tx=utf(txt).slice(0,160);
+  if(vC){nm=utf(name+': '+txt).slice(0,200);tx=[];}
+  const data=[...nm,...tx];
   const parts=[data.slice(0,12)]; for(let o=12;o<data.length;o+=16) parts.push(data.slice(o,o+16));
   const tot=parts.length;
   for(let k=0;k<tot;k++){
