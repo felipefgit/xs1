@@ -266,15 +266,21 @@ async function wr(bytes,label){
   }
 }
 let notifId=1, registered=false, binding=false;
-async function sendLegacy(txt){
-  let m=utf(txt).slice(0,22); const n=m.length; while(m.length<22) m.push(0x20);
-  await wr(new Uint8Array([0x05,0x03,0x02,0x01,0x01,n,0x00,0x08,...m.slice(0,12)]),'texto legado 1/2');
-  await wr(new Uint8Array([0x05,0x03,0x02,0x02,...m.slice(12,22)]),'texto legado 2/2');
+async function sendLegacy(name,txt){
+  // Formato observado: 05 03 [total][n] | 1º pacote: [tipo 01][len texto][len fone 00][len nome] + dados
+  // dados = nome + texto. 1º pacote leva 12 bytes de dados, os seguintes 16.
+  const nm=utf(name).slice(0,32), tx=utf(txt).slice(0,160), data=[...nm,...tx];
+  const parts=[data.slice(0,12)]; for(let o=12;o<data.length;o+=16) parts.push(data.slice(o,o+16));
+  const tot=parts.length;
+  for(let k=0;k<tot;k++){
+    const head=k===0?[0x05,0x03,tot,1,0x01,tx.length,0x00,nm.length]:[0x05,0x03,tot,k+1];
+    await wr(new Uint8Array([...head,...parts[k]]),'texto legado '+(k+1)+'/'+tot);
+  }
 }
 async function sendText(){
   if($('nfmt').value==='leg'){
     $('nm').textContent='Enviando (legado)…';
-    try{await sendLegacy(($('ntit').value?$('ntit').value+': ':'')+$('ntxt').value);$('nm').textContent='Enviado. Olhe o relógio!'}
+    try{await sendLegacy($('ntit').value||'Lab',$('ntxt').value||' ');$('nm').textContent='Enviado. Olhe o relógio!'}
     catch(e){$('nm').textContent='Falhou: '+e.message}
     return;
   }
