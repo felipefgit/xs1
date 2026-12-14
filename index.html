@@ -220,7 +220,7 @@ async function connect(){
     for(const id of IDS) if(!ch[id]) sys('Canal 0x0'+id.toUpperCase()+' não encontrado');
     for(const c of allc){
       const p=c.properties||{}; if(!(p.notify||p.indicate)) continue;
-      const u=String(c.uuid).toLowerCase(), lb=(u.startsWith('0000')?u.slice(4,8).replace(/^0/,''):u.slice(0,8)).toUpperCase();
+      const u=String(c.uuid).toLowerCase(), sh=u.length<=6?u.replace(/^0x/,''):(u.startsWith('0000')?u.slice(4,8):u.slice(0,8)), lb=(sh.replace(/^0+/,'')||'0').toUpperCase();
       if(/^(2A19)$/.test(lb)) continue;
       c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',lb,hex(v),asc(v));tally(lb,v);onIn(lb,new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))});
       try{await c.startNotifications();sys('Ouvindo '+lb)}catch(e){sys('Falha ao ouvir '+lb+': '+e.message)}
@@ -290,6 +290,12 @@ async function onIn(lb,u){
     try{await wr(new Uint8Array([0x07,0x40,...u.slice(2,14)]),'eco do evento')}catch(e){sys('Eco falhou: '+e.message)}
     return;
   }
+  if(u[0]===0x02&&u[1]===0x02&&u.length>7){
+    const p=u.slice(2), fr=((p[5]>>7)&1)===1;
+    sys('  Recursos: protocolo de quadros (notificações) = '+(fr?'SIM':'NÃO'));
+  }
+  if(u[0]===0x02&&u[1]===0x01&&u.length>3) sys('  ID do aparelho: 0x'+((u[3]<<8)|u[2]).toString(16).toUpperCase());
+  if(u[0]===0x04&&u[1]===0x01&&u[2]!==0){binding=false;$('bm2').textContent='Recusado (código '+hx([u[2]])+'). Provavelmente já vinculado ao VeryFit.';return;}
   if(u[0]===0x04&&binding){
     if(u[1]===0x01&&u.length>=17&&u[2]===0){
       const ch12=u.slice(5,17),r=[];for(let i=0;i<6;i++) r[i]=ch12[i+6];for(let i=0;i<6;i++) r[i+6]=ch12[i]^ch12[i+6];
