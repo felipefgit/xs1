@@ -80,11 +80,13 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
   <section class="card">
     <h2>2. Texto no relógio</h2>
     <p class="note">Monta uma notificação no formato VeryFit (mesmo do Gadgetbridge) e envia pelo 0x0AF6.</p>
-    <input type="text" id="nsrc" value="Claude" aria-label="Nome do app" placeholder="Nome do app">
-    <input type="text" id="ntit" value="Lab" aria-label="Título" placeholder="Título">
-    <input type="text" id="ntxt" value="Ola do iPhone" aria-label="Texto" placeholder="Texto">
+    <input type="hidden" id="nsrc" value="Claude">
+    <input type="text" id="ntit" value="Claude" aria-label="Remetente" placeholder="Remetente">
+    <input type="text" id="ntxt" value="Corpo da mensagem aqui" aria-label="Mensagem" placeholder="Mensagem">
     <label class="chk">Formato
       <select id="nfmt" style="width:auto"><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
+    <label class="chk">Variante do cabeçalho
+      <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
     <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
     <label class="chk">Tamanho de cada envio
@@ -273,7 +275,8 @@ async function sendLegacy(name,txt){
   const parts=[data.slice(0,12)]; for(let o=12;o<data.length;o+=16) parts.push(data.slice(o,o+16));
   const tot=parts.length;
   for(let k=0;k<tot;k++){
-    const head=k===0?[0x05,0x03,tot,1,0x01,tx.length,0x00,nm.length]:[0x05,0x03,tot,k+1];
+    const v=$('nvar').value, h1=v==='A'?[tx.length,0x00]:[0x00,tx.length];
+    const head=k===0?[0x05,0x03,tot,1,0x01,...h1,nm.length]:[0x05,0x03,tot,k+1];
     await wr(new Uint8Array([...head,...parts[k]]),'texto legado '+(k+1)+'/'+tot);
   }
 }
