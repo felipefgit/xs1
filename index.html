@@ -81,8 +81,10 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <h2>2. Texto no relógio</h2>
     <p class="note">Monta uma notificação no formato VeryFit (mesmo do Gadgetbridge) e envia pelo 0x0AF6.</p>
     <input type="text" id="nsrc" value="Claude" aria-label="Nome do app" placeholder="Nome do app">
-    <input type="text" id="ntit" value="XS-1 Lab" aria-label="Título" placeholder="Título">
-    <input type="text" id="ntxt" value="Olá do iPhone!" aria-label="Texto" placeholder="Texto">
+    <input type="text" id="ntit" value="Lab" aria-label="Título" placeholder="Título">
+    <input type="text" id="ntxt" value="Ola do iPhone" aria-label="Texto" placeholder="Texto">
+    <label class="chk">Formato
+      <select id="nfmt" style="width:auto"><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
     <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
     <label class="chk">Tamanho de cada envio
@@ -264,7 +266,18 @@ async function wr(bytes,label){
   }
 }
 let notifId=1, registered=false, binding=false;
+async function sendLegacy(txt){
+  let m=utf(txt).slice(0,22); const n=m.length; while(m.length<22) m.push(0x20);
+  await wr(new Uint8Array([0x05,0x03,0x02,0x01,0x01,n,0x00,0x08,...m.slice(0,12)]),'texto legado 1/2');
+  await wr(new Uint8Array([0x05,0x03,0x02,0x02,...m.slice(12,22)]),'texto legado 2/2');
+}
 async function sendText(){
+  if($('nfmt').value==='leg'){
+    $('nm').textContent='Enviando (legado)…';
+    try{await sendLegacy(($('ntit').value?$('ntit').value+': ':'')+$('ntxt').value);$('nm').textContent='Enviado. Olhe o relógio!'}
+    catch(e){$('nm').textContent='Falhou: '+e.message}
+    return;
+  }
   const src=$('nsrc').value||'Claude', tit=$('ntit').value||' ', txt=$('ntxt').value||' ';
   $('nm').textContent='Enviando…';
   try{
