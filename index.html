@@ -394,7 +394,7 @@ $('bn').addEventListener('click',sendText);
 
 /* ---- Assistente IA ---- */
 const AICFG={anthropic:{url:'https://api.anthropic.com/v1/messages',hint:'Chave do console.anthropic.com (sk-ant-...). Fica só neste navegador.'},
-  groq:{url:'https://api.groq.com/openai/v1/chat/completions',model:'llama-3.3-70b-versatile',hint:'Chave grátis de console.groq.com (gsk_...).'},
+  groq:{url:'https://api.groq.com/openai/v1/chat/completions',model:'openai/gpt-oss-120b',hint:'Chave grátis de console.groq.com (gsk_...).'},
   openai:{url:'https://api.openai.com/v1/chat/completions',model:'gpt-4o-mini',hint:'Chave de platform.openai.com (sk-...).'}};
 const SYS='Você é um assistente num relógio de tela minúscula. Responda em português, em no máximo 8 palavras, só o essencial. Sem introdução, sem pontuação final.';
 try{const k=localStorage.getItem('xs1_aikey');if(k)$('aikey').value=k;const p=localStorage.getItem('xs1_aiprov');if(p)$('aiprov').value=p;}catch(e){}
@@ -428,7 +428,8 @@ async function askAI(){
 $('aiask').addEventListener('click',askAI);
 // envia um texto como linha de cima (título) do relógio
 async function sendTitle(text){
-  const T=utf(text).slice(0,60), payload=[0x01, ...le(notifId++,4), T.length, 0, 0,0, ...T];
+  // mesmo formato da variante C que já exibe texto: cabeçalho [tipo,0,0,tam] + texto como título
+  const C=utf(text).slice(0,120), payload=[0x01, 0x00, 0x00, C.length, ...C];
   const u=new Uint8Array(payload), chunks=[];
   for(let i=0;i<u.length;i+=16) chunks.push(u.slice(i,i+16));
   const tot=chunks.length;
