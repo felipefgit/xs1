@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XS-1 Lab</title>
+<meta name="claude:search" content="Ferramenta de laboratório Bluetooth (Web Bluetooth) para estudar o protocolo de um smartwatch XS-1 pelo navegador Bluefy no iPhone. Conecta no relógio, escuta as notificações dos canais 0x0AF2 e 0x0AF7, mostra os pacotes em hexadecimal num log ao vivo, conta os opcodes vistos e permite enviar bytes de teste com uma trava de segurança. Visual de ficha técnica escura, parecido com um sniffer BLE ou terminal serial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ecff);--mut:light-dark(#566079,#8d97b8);--zone:light-dark(#eef2ff,#121830);--line:light-dark(#d3dbf5,#232b4a);--co:#1240e0;--acc:light-dark(#c2410c,#ff8a4c);--ok:light-dark(#0f7a3a,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:8px}
+button{border:0;background:var(--co);color:#fff;padding:0 16px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--co);color:#fff;padding:20px 16px 18px}
+header .in{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,7vw,48px)}
+header p{margin:6px 0 0;opacity:.85;font-size:15px}
+#st{display:flex;align-items:center;gap:8px;font-weight:600;background:rgba(255,255,255,.14);padding:8px 12px;border-radius:999px;font-size:15px}
+#dot{width:10px;height:10px;border-radius:50%;background:#ff8a4c}
+#dot.on{background:#4ade80}
+</style>
+<header><div class="in">
+  <div><h1>XS-1 Lab</h1><p>Escuta e teste do canal 0x0AF0 do X-Watch Prisma</p></div>
+  <div id="st"><span id="dot"></span><span id="stt">Desconectado</span></div>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,340px) minmax(0,1fr)}}
+.card{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;align-content:start}
+.card h2{font-size:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{font-size:14px;color:var(--mut);margin:0}
+.warn{border-left:4px solid var(--acc);padding:8px 12px;background:var(--bg);border-radius:6px;font-size:14px}
+#nobt{display:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv b{font-weight:600}
+label.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
+label.chk input{width:22px;height:22px;min-height:0}
+input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#hist button{font-family:"JetBrains Mono",monospace;font-size:13px;min-height:36px;padding:0 10px}
+#ops{font-size:14px;display:grid;gap:4px}
+#ops div{display:flex;align-items:center;gap:8px}
+#ops .bar{height:8px;background:var(--co);border-radius:4px}
+#ops code{flex:none;width:7.5em}
+</style>
+<main>
+<div style="display:grid;gap:16px;align-content:start">
+  <section class="card" id="nobt">
+    <h2>Bluetooth indisponível aqui</h2>
+    <p class="warn">Este navegador não expõe Web Bluetooth. No iPhone, abra este mesmo endereço (HTTPS) no app <b>Bluefy – Web BLE Browser</b>.</p>
+  </section>
+
+  <section class="card">
+    <h2>1. Conexão</h2>
+    <p class="note">Feche o app VeryFit antes. O relógio aceita uma conexão por vez.</p>
+    <label class="chk"><input type="checkbox" id="all"> Mostrar todos os aparelhos na busca</label>
+    <div class="row">
+      <button id="bc">Conectar ao XS-1</button>
+      <button id="bd" class="ghost" disabled>Desconectar</button>
+    </div>
+    <div class="kv" id="info"><b>Aparelho</b><span>—</span><b>Bateria</b><span>—</span><b>Canais</b><span>—</span></div>
+    <button id="br" class="ghost" disabled>Ler valores atuais (só leitura)</button>
+  </section>
+
+  <section class="card">
+    <h2>2. Enviar bytes</h2>
+    <p class="warn">Bytes errados podem disparar reset de fábrica ou modo de atualização. Só envie comandos tirados do Gadgetbridge ou de uma captura do app oficial.</p>
+    <label class="chk"><input type="checkbox" id="arm"> Liberar envio (entendo o risco)</label>
+    <select id="ch" aria-label="Canal de escrita">
+      <option value="af6">0x0AF6 (comandos)</option>
+      <option value="af1">0x0AF1 (dados)</option>
+    </select>
+    <input type="text" id="hx" class="mono" placeholder="ex.: 02 A1 00" autocomplete="off" spellcheck="false" aria-label="Bytes em hexadecimal">
+    <label class="chk"><input type="checkbox" id="wnr"> Sem resposta (write without response)</label>
+    <div class="row"><button id="bs" disabled>Enviar</button><span class="note" id="sm"></span></div>
+    <div class="row" id="hist"></div>
+  </section>
+
+  <section class="card">
+    <h2>Opcodes vistos</h2>
+    <p class="note">Contagem dos 2 primeiros bytes de cada pacote recebido. Ajuda a achar o padrão do protocolo.</p>
+    <div id="ops"><span class="note">Nada recebido ainda.</span></div>
+  </section>
+</div>
+
+<style>
+#logc{min-height:420px}
+#log{background:var(--bg);border:1px solid var(--line);border-radius:8px;height:min(70vh,640px);overflow:auto;font:13px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace;padding:8px}
+#log div{padding:3px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#log .t{color:var(--mut)}
+#log .in{color:var(--ok)}
+#log .out{color:var(--acc)}
+#log .sys{color:var(--mut);font-style:italic}
+#log .a{color:var(--mut)}
+</style>
+<section class="card" id="logc">
+  <div class="row" style="justify-content:space-between">
+    <h2>Log ao vivo</h2>
+    <div class="row">
+      <select id="flt" aria-label="Filtro" style="width:auto"><option value="">Todos</option><option>AF2</option><option>AF7</option><option>AF1</option><option>AF6</option><option>sys</option></select>
+      <button id="bp" class="ghost">Pausar</button>
+      <button id="bcp" class="ghost">Copiar</button>
+      <button id="bx" class="ghost">Limpar</button>
+    </div>
+  </div>
+  <div id="log" aria-live="polite"></div>
+  <p class="note">Verde: recebido do relógio. Laranja: enviado. Ao lado do hex aparece o texto ASCII legível.</p>
+</section>
+</main>
+
+<script>
+{
+const U=n=>`0000${n}-0000-1000-8000-00805f9b34fb`;
+const SVC=U('0af0'), IDS=['af1','af2','af6','af7'];
+const $=id=>document.getElementById(id);
+let dev=null, ch={}, paused=false, lines=[], ops={}, hist=[];
+
+const hex=dv=>Array.from(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+const asc=dv=>Array.from(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)).map(b=>b>31&&b<127?String.fromCharCode(b):'.').join('');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=()=>{const d=new Date();return d.toTimeString().slice(0,8)+'.'+String(d.getMilliseconds()).padStart(3,'0')};
+
+function add(kind,src,text,a){
+  lines.push({t:now(),kind,src,text,a:a||''});
+  if(lines.length>3000) lines.shift();
+  if(!paused) render();
+}
+function render(){
+  const f=$('flt').value, box=$('log');
+  const stick=box.scrollTop+box.clientHeight>=box.scrollHeight-30;
+  box.innerHTML=lines.filter(l=>!f||l.src===f).slice(-600).map(l=>
+    `<div class="${l.kind}"><span class="t">${l.t}</span> ${l.kind==='sys'?'':(l.kind==='in'?'← ':'→ ')+esc(l.src)+' '}${esc(l.text)}${l.a?` <span class="a">|${esc(l.a)}|</span>`:''}</div>`).join('');
+  if(stick) box.scrollTop=box.scrollHeight;
+}
+const sys=t=>add('sys','sys',t);
+
+function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
+  $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
+function upd(){$('bs').disabled=!(dev&&dev.gatt.connected&&$('arm').checked);}
+
+function tally(src,dv){
+  const u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
+  const k=src+' '+Array.from(u.slice(0,2)).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+  ops[k]=(ops[k]||0)+1;
+  const e=Object.entries(ops).sort((a,b)=>b[1]-a[1]).slice(0,14), m=e[0][1];
+  $('ops').innerHTML=e.map(([k,v])=>`<div><code>${esc(k)}</code><span class="bar" style="width:${Math.max(4,v/m*60)}%"></span><span>${v}</span></div>`).join('');
+}
+
+async function connect(){
+  if(!navigator.bluetooth){sys('Web Bluetooth indisponível. Abra no Bluefy.');return}
+  try{
+    const opt=$('all').checked?{acceptAllDevices:true,optionalServices:[SVC,'battery_service']}
+      :{filters:[{namePrefix:'XS'},{services:[SVC]}],optionalServices:[SVC,'battery_service']};
+    dev=await navigator.bluetooth.requestDevice(opt);
+    dev.addEventListener('gattserverdisconnected',()=>{status(false,'Desconectado');sys('Relógio desconectou.')});
+    status(false,'Conectando…');sys('Conectando em '+(dev.name||'sem nome')+'…');
+    const srv=await dev.gatt.connect();
+    const info=$('info').children;
+    info[1].textContent=(dev.name||'sem nome');
+    try{const b=await srv.getPrimaryService('battery_service');const c=await b.getCharacteristic('battery_level');const v=await c.readValue();info[3].textContent=v.getUint8(0)+'%'}catch(e){info[3].textContent='não lida'}
+    const s=await srv.getPrimaryService(SVC);
+    ch={};
+    for(const id of IDS){
+      try{ch[id]=await s.getCharacteristic(U(id))}catch(e){sys('Canal 0x0'+id.toUpperCase()+' não encontrado')}
+    }
+    for(const id of ['af2','af7']){
+      const c=ch[id]; if(!c) continue;
+      c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',id.toUpperCase(),hex(v),asc(v));tally(id.toUpperCase(),v)});
+      try{await c.startNotifications();sys('Ouvindo 0x0'+id.toUpperCase())}catch(e){sys('Falha ao ouvir 0x0'+id.toUpperCase()+': '+e.message)}
+    }
+    info[5].textContent=Object.keys(ch).map(k=>'0x0'+k.toUpperCase()).join(', ')||'nenhum';
+    status(true,'Conectado: '+(dev.name||'?'));
+  }catch(e){
+    if(e.name!=='NotFoundError') sys('Erro: '+e.message); else sys('Busca cancelada.');
+    status(false,'Desconectado');
+  }
+}
+
+async function readAll(){
+  for(const id of IDS){const c=ch[id];if(!c||!c.properties.read) continue;
+    try{const v=await c.readValue();add('in',id.toUpperCase(),'(leitura) '+(v.byteLength?hex(v):'vazio'),asc(v))}catch(e){sys('Leitura 0x0'+id.toUpperCase()+' falhou: '+e.message)}}
+}
+
+function parseHex(s){
+  const h=s.replace(/0x/gi,'').replace(/[^0-9a-f]/gi,'');
+  if(!h.length||h.length%2) return null;
+  return new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+}
+
+async function send(){
+  const id=$('ch').value, c=ch[id], b=parseHex($('hx').value);
+  if(!b){$('sm').textContent='Hex inválido (número par de dígitos).';return}
+  if(!c){$('sm').textContent='Canal não disponível.';return}
+  try{
+    if($('wnr').checked&&c.writeValueWithoutResponse) await c.writeValueWithoutResponse(b);
+    else if(c.writeValueWithResponse) await c.writeValueWithResponse(b);
+    else await c.writeValue(b);
+    const dv=new DataView(b.buffer);
+    add('out',id.toUpperCase(),hex(dv),asc(dv));
+    $('sm').textContent=b.length>20?'Enviado (mais de 20 bytes pode ser cortado).':'Enviado.';
+    const t=hex(dv); hist=[t,...hist.filter(x=>x!==t)].slice(0,8);
+    $('hist').innerHTML=hist.map(x=>`<button class="ghost" data-h="${esc(x)}">${esc(x)}</button>`).join('');
+  }catch(e){$('sm').textContent='Falhou: '+e.message;sys('Envio falhou: '+e.message)}
+}
+
+$('bc').addEventListener('click',connect);
+$('bd').addEventListener('click',()=>{if(dev&&dev.gatt.connected) dev.gatt.disconnect()});
+$('br').addEventListener('click',readAll);
+$('arm').addEventListener('change',upd);
+$('bs').addEventListener('click',send);
+$('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
+$('hist').addEventListener('click',e=>{const h=e.target.dataset.h;if(h) $('hx').value=h});
+$('flt').addEventListener('change',render);
+$('bp').addEventListener('click',()=>{paused=!paused;$('bp').textContent=paused?'Retomar':'Pausar';if(!paused) render()});
+$('bx').addEventListener('click',()=>{lines=[];ops={};$('ops').innerHTML='<span class="note">Nada recebido ainda.</span>';render()});
+$('bcp').addEventListener('click',async()=>{
+  const txt=lines.map(l=>`${l.t} ${l.kind==='sys'?'#':(l.kind==='in'?'<-':'->')} ${l.src} ${l.text}${l.a?'  |'+l.a+'|':''}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('bcp').textContent='Copiado'}catch(e){$('bcp').textContent='Sem permissão'}
+  setTimeout(()=>$('bcp').textContent='Copiar',1500);
+});
+
+if(!navigator.bluetooth){$('nobt').style.display='grid';$('bc').disabled=true;sys('Aguardando: abra esta página no Bluefy.')}
+else sys('Pronto. Toque em "Conectar ao XS-1".');
+}
+</script>
+</body>
+</html>
