@@ -173,15 +173,29 @@ async function connect(){
     const info=$('info').children;
     info[1].textContent=(dev.name||'sem nome');
     try{const b=await srv.getPrimaryService('battery_service');const c=await b.getCharacteristic('battery_level');const v=await c.readValue();info[3].textContent=v.getUint8(0)+'%'}catch(e){info[3].textContent='não lida'}
-    const s=await srv.getPrimaryService(SVC);
     ch={};
-    for(const id of IDS){
-      try{ch[id]=await s.getCharacteristic(U(id))}catch(e){sys('Canal 0x0'+id.toUpperCase()+' não encontrado')}
+    let svcs=[], allc=[];
+    try{svcs=await srv.getPrimaryServices()}catch(e){sys('Lista de serviços falhou: '+e.message)}
+    if(!svcs.length){try{svcs=[await srv.getPrimaryService(SVC)]}catch(e){sys('Serviço 0x0AF0 falhou: '+e.message)}}
+    for(const s of svcs){
+      sys('Serviço '+s.uuid);
+      let cs=[];
+      try{cs=await s.getCharacteristics()}catch(e){sys('  características falharam: '+e.message);continue}
+      for(const c of cs){
+        const p=c.properties||{}, pr=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>p[k]).join(',');
+        sys('  ↳ '+c.uuid+' ['+pr+']');
+        allc.push(c);
+        const u=String(c.uuid).toLowerCase();
+        for(const id of IDS){ if(!ch[id]&&(u.startsWith('00000'+id)||u==='0x0'+id||u==='0'+id)) ch[id]=c; }
+      }
     }
-    for(const id of ['af2','af7']){
-      const c=ch[id]; if(!c) continue;
-      c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',id.toUpperCase(),hex(v),asc(v));tally(id.toUpperCase(),v)});
-      try{await c.startNotifications();sys('Ouvindo 0x0'+id.toUpperCase())}catch(e){sys('Falha ao ouvir 0x0'+id.toUpperCase()+': '+e.message)}
+    for(const id of IDS) if(!ch[id]) sys('Canal 0x0'+id.toUpperCase()+' não encontrado');
+    for(const c of allc){
+      const p=c.properties||{}; if(!(p.notify||p.indicate)) continue;
+      const u=String(c.uuid).toLowerCase(), lb=(u.startsWith('0000')?u.slice(4,8).replace(/^0/,''):u.slice(0,8)).toUpperCase();
+      if(/^(2A19)$/.test(lb)) continue;
+      c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',lb,hex(v),asc(v));tally(lb,v)});
+      try{await c.startNotifications();sys('Ouvindo '+lb)}catch(e){sys('Falha ao ouvir '+lb+': '+e.message)}
     }
     info[5].textContent=Object.keys(ch).map(k=>'0x0'+k.toUpperCase()).join(', ')||'nenhum';
     status(true,'Conectado: '+(dev.name||'?'));
