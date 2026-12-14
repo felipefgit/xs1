@@ -78,7 +78,32 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
   </section>
 
   <section class="card">
-    <h2>2. Enviar bytes</h2>
+    <h2>2. Texto no relógio</h2>
+    <p class="note">Monta uma notificação no formato VeryFit (mesmo do Gadgetbridge) e envia pelo 0x0AF6.</p>
+    <input type="text" id="nsrc" value="Claude" aria-label="Nome do app" placeholder="Nome do app">
+    <input type="text" id="ntit" value="XS-1 Lab" aria-label="Título" placeholder="Título">
+    <input type="text" id="ntxt" value="Olá do iPhone!" aria-label="Texto" placeholder="Texto">
+    <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
+    <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
+    <label class="chk">Tamanho de cada envio
+      <select id="mtu" style="width:auto"><option value="20">20 bytes (seguro)</option><option value="180">180 bytes (rápido)</option></select></label>
+  </section>
+
+  <section class="card">
+    <h2>3. Consultas (só leitura)</h2>
+    <p class="note">Perguntas que não mudam nada no relógio. As respostas aparecem no log.</p>
+    <div class="row" id="qs"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. Vincular (bind)</h2>
+    <p class="warn">Faz o relógio aceitar este navegador como "celular dono". Pode desvincular o app VeryFit, que depois precisa ser pareado de novo. Só use se o texto não aparecer sem isso.</p>
+    <label class="chk"><input type="checkbox" id="barm"> Entendo que o VeryFit pode desvincular</label>
+    <div class="row"><button id="bb" class="ghost" disabled>Vincular</button><span class="note" id="bm2"></span></div>
+  </section>
+
+  <section class="card">
+    <h2>5. Enviar bytes (avançado)</h2>
     <p class="warn">Bytes errados podem disparar reset de fábrica ou modo de atualização. Só envie comandos tirados do Gadgetbridge ou de uma captura do app oficial.</p>
     <label class="chk"><input type="checkbox" id="arm"> Liberar envio (entendo o risco)</label>
     <select id="ch" aria-label="Canal de escrita">
@@ -153,7 +178,8 @@ const sys=t=>add('sys','sys',t);
 
 function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
-function upd(){$('bs').disabled=!(dev&&dev.gatt.connected&&$('arm').checked);}
+function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
+  for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;}
 
 function tally(src,dv){
   const u=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
@@ -175,7 +201,7 @@ async function connect(){
     const info=$('info').children;
     info[1].textContent=(dev.name||'sem nome');
     try{const b=await srv.getPrimaryService('battery_service');const c=await b.getCharacteristic('battery_level');const v=await c.readValue();info[3].textContent=v.getUint8(0)+'%'}catch(e){info[3].textContent='não lida'}
-    ch={};
+    ch={};registered=false;binding=false;
     let svcs=[], allc=[];
     try{svcs=await srv.getPrimaryServices()}catch(e){sys('Lista de serviços falhou: '+e.message)}
     if(!svcs.length){try{svcs=[await srv.getPrimaryService(SVC)]}catch(e){sys('Serviço 0x0AF0 falhou: '+e.message)}}
@@ -196,7 +222,7 @@ async function connect(){
       const p=c.properties||{}; if(!(p.notify||p.indicate)) continue;
       const u=String(c.uuid).toLowerCase(), lb=(u.startsWith('0000')?u.slice(4,8).replace(/^0/,''):u.slice(0,8)).toUpperCase();
       if(/^(2A19)$/.test(lb)) continue;
-      c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',lb,hex(v),asc(v));tally(lb,v)});
+      c.addEventListener('characteristicvaluechanged',ev=>{const v=ev.target.value;add('in',lb,hex(v),asc(v));tally(lb,v);onIn(lb,new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))});
       try{await c.startNotifications();sys('Ouvindo '+lb)}catch(e){sys('Falha ao ouvir '+lb+': '+e.message)}
     }
     info[5].textContent=Object.keys(ch).map(k=>'0x0'+k.toUpperCase()).join(', ')||'nenhum';
@@ -210,6 +236,66 @@ async function connect(){
 async function readAll(){
   for(const id of IDS){const c=ch[id];if(!c||!c.properties.read) continue;
     try{const v=await c.readValue();add('in',id.toUpperCase(),'(leitura) '+(v.byteLength?hex(v):'vazio'),asc(v))}catch(e){sys('Leitura 0x0'+id.toUpperCase()+' falhou: '+e.message)}}
+}
+
+/* ---- Protocolo VeryFit (portado do Gadgetbridge, AGPL-3.0) ---- */
+const hx=a=>Array.from(a).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+function crc16(d){let c=0xffff;for(const x of d){c=((c>>>8)|(c<<8))&0xffff;c^=x;c^=(c&0xff)>>>4;c^=(c<<12)&0xffff;c^=(c&0xff)<<5;c&=0xffff}return c}
+let seq=0;
+function framed(cmd,body){
+  seq=(seq+1)&0xffff;const len=11+body.length;
+  const cov=[0xDA,0xAD,0xDA,0xAD,0x01,len&255,len>>8,cmd&255,cmd>>8,seq&255,seq>>8,...body];
+  const c=crc16(cov);return new Uint8Array([0x33,...cov,c&255,c>>8]);
+}
+const le=(v,n)=>Array.from({length:n},(_,i)=>(v>>>(8*i))&255);
+const utf=s=>Array.from(new TextEncoder().encode(s));
+function notifBody(id,app,src,tit,txt){
+  const s=utf(src),t=utf(tit),x=utf(txt);
+  return [1,1,0,1,...le(app,2),...le(id,4),...le(t.length,4),...le(x.length,2),1,s.length,1,...s,...t,...x];
+}
+const regBody=app=>[0,0,0,0x01,0,1,...le(app,2),1,1];
+async function wr(bytes,label){
+  const c=ch.af6;if(!c) throw new Error('0x0AF6 indisponível');
+  const max=+$('mtu').value;let parts=[bytes];
+  if(bytes.length>max){parts=[];const k=max-1;for(let o=1;o<bytes.length;o+=k){parts.push(new Uint8Array([0x33,...bytes.slice(o,o+k)]))}}
+  for(const p of parts){
+    if(c.writeValueWithResponse) await c.writeValueWithResponse(p); else await c.writeValue(p);
+    const dv=new DataView(p.buffer);add('out','AF6',hex(dv)+(label&&p===parts[0]?'  ← '+label:''),'');
+  }
+}
+let notifId=1, registered=false, binding=false;
+async function sendText(){
+  const src=$('nsrc').value||'Claude', tit=$('ntit').value||' ', txt=$('ntxt').value||' ';
+  $('nm').textContent='Enviando…';
+  try{
+    const app=1;
+    if(!registered){await wr(framed(0x003c,regBody(app)),'registra app');registered=true;await new Promise(r=>setTimeout(r,400))}
+    await wr(framed(0x0060,notifBody(notifId++,app,src,tit,txt)),'notificação');
+    $('nm').textContent='Enviado. Olhe o relógio!';
+  }catch(e){$('nm').textContent='Falhou: '+e.message;sys('Notificação falhou: '+e.message)}
+}
+const QS=[['Aparelho',0x01],['Recursos',0x02],['Endereço',0x04],['Bateria',0x05],['Firmware',0xEB],['MTU',0xF0],['Limites',0xF9]];
+$('qs').innerHTML=QS.map(([n,k])=>`<button class="ghost" data-k="${k}" disabled>${n}</button>`).join('');
+$('qs').addEventListener('click',async e=>{const k=e.target.dataset.k;if(!k) return;
+  try{await wr(new Uint8Array([0x02,+k]),'consulta '+e.target.textContent)}catch(er){sys('Consulta falhou: '+er.message)}});
+async function bind(){binding=true;$('bm2').textContent='Pedindo vínculo…';
+  try{await wr(new Uint8Array([0x04,0x01,0x02,0x02,0x01,0x03]),'pedido de vínculo')}catch(e){$('bm2').textContent='Falhou: '+e.message}}
+async function onIn(lb,u){
+  if(lb!=='AF7'||u.length<2) return;
+  if(u[0]===0x33&&u[1]===0xDA&&u.length>=12){
+    const cmd=u[8]|(u[9]<<8), ok=u.length>=14?((u[u.length-2]|(u[u.length-1]<<8))===crc16(u.slice(1,u.length-2))):false;
+    sys('  quadro cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+(u[10]|(u[11]<<8))+(ok?' (CRC ok)':''));return;
+  }
+  if(u[0]===0x07&&u[1]===0x40&&$('echo').checked){
+    try{await wr(new Uint8Array([0x07,0x40,...u.slice(2,14)]),'eco do evento')}catch(e){sys('Eco falhou: '+e.message)}
+    return;
+  }
+  if(u[0]===0x04&&binding){
+    if(u[1]===0x01&&u.length>=17&&u[2]===0){
+      const ch12=u.slice(5,17),r=[];for(let i=0;i<6;i++) r[i]=ch12[i+6];for(let i=0;i<6;i++) r[i+6]=ch12[i]^ch12[i+6];
+      try{await wr(new Uint8Array([0x04,0x05,12,0,...r]),'resposta do vínculo')}catch(e){sys('Vínculo falhou: '+e.message)}
+    }else if(u[1]===0x05||u[1]===0x03){binding=false;$('bm2').textContent=u[2]===0?'Vinculado!':'Recusado ('+hx([u[2]])+')';}
+  }
 }
 
 function parseHex(s){
@@ -244,6 +330,9 @@ $('bc').addEventListener('click',connect);
 $('bd').addEventListener('click',()=>{if(dev&&dev.gatt.connected) dev.gatt.disconnect()});
 $('br').addEventListener('click',readAll);
 $('arm').addEventListener('change',upd);
+$('barm').addEventListener('change',upd);
+$('bn').addEventListener('click',sendText);
+$('bb').addEventListener('click',bind);
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
 $('hist').addEventListener('click',e=>{const h=e.target.dataset.h;if(h) $('hx').value=h});
