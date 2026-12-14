@@ -118,6 +118,8 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
       <button id="bx" class="ghost">Limpar</button>
     </div>
   </div>
+  <div class="row" id="marks"></div>
+  <div class="row"><input type="text" id="mk" placeholder="Marcar ação (ex.: abri música)" autocomplete="off" style="flex:1"><button id="bm" class="ghost">Marcar</button></div>
   <div id="log" aria-live="polite"></div>
   <p class="note">Verde: recebido do relógio. Laranja: enviado. Ao lado do hex aparece o texto ASCII legível.</p>
 </section>
@@ -232,6 +234,12 @@ async function send(){
   }catch(e){$('sm').textContent='Falhou: '+e.message;sys('Envio falhou: '+e.message)}
 }
 
+const PRE=['Parado','Achar celular','Música play/pause','Música próxima','Câmera','Batimentos','SpO2','Alexa','Passos','Notificação recebida'];
+$('marks').innerHTML=PRE.map(p=>`<button class="ghost" data-m="${esc(p)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(p)}</button>`).join('');
+const mark=t=>{if(t) sys('▶▶ MARCA: '+t)};
+$('marks').addEventListener('click',e=>{const m=e.target.dataset.m;if(m) mark(m)});
+$('bm').addEventListener('click',()=>{mark($('mk').value.trim());$('mk').value=''});
+$('mk').addEventListener('keydown',e=>{if(e.key==='Enter'){mark($('mk').value.trim());$('mk').value=''}});
 $('bc').addEventListener('click',connect);
 $('bd').addEventListener('click',()=>{if(dev&&dev.gatt.connected) dev.gatt.disconnect()});
 $('br').addEventListener('click',readAll);
