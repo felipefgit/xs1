@@ -270,6 +270,11 @@ async function wr(bytes,label){
   }
 }
 let notifId=1, registered=false, binding=false;
+async function wrRaw(bytes,label){ // escreve 1 pacote cru no 0x0AF6, sem refatiar
+  const c=ch.af6; if(!c) throw new Error('0x0AF6 indisponível');
+  if(c.writeValueWithResponse) await c.writeValueWithResponse(bytes); else await c.writeValue(bytes);
+  const dv=new DataView(bytes.buffer); add('out','AF6',hex(dv)+(label?'  ← '+label:''),'');
+}
 async function sendLegacy(contact,text){
   // Formato IDO oficial (SDK idoosmart): evtType + msgID(4) + lens + contato+fone+texto
   const tp=Math.max(0,Math.min(255,parseInt($('ntype').value,10)||1));
@@ -282,11 +287,11 @@ async function sendLegacy(contact,text){
   }else if(v==='A'){ payload=[tp, T.length,0x00, C.length, ...C,...T]; }
   else { payload=[tp, 0x00,T.length, C.length, ...C,...T]; }
   // transporte observado: 05 03 [total][seq] por fatia de dados
-  const u=new Uint8Array(payload);
-  const chunks=[u.slice(0, Math.min(u.length, (v==='D'?8:4)+12))];
-  for(let i=chunks[0].length;i<u.length;i+=16) chunks.push(u.slice(i,i+16));
+  // Cada pacote: 05 03 [total] [seq] + até 16 bytes de dados (total <= 20, sem refatiar)
+  const u=new Uint8Array(payload), chunks=[];
+  for(let i=0;i<u.length;i+=16) chunks.push(u.slice(i,i+16));
   const tot=chunks.length;
-  for(let k=0;k<tot;k++) await wr(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'texto '+(k+1)+'/'+tot);
+  for(let k=0;k<tot;k++) await wrRaw(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'texto '+(k+1)+'/'+tot);
 }
 async function sendText(){
   if($('nfmt').value==='leg'){
