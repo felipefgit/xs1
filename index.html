@@ -88,7 +88,7 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <label class="chk">Tipo (1 = SMS)
       <input type="number" id="ntype" value="1" min="0" max="255" style="width:90px"></label>
     <label class="chk">Variante do cabeçalho
-      <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option><option value="C">C: tudo na linha do nome</option></select></label>
+      <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option><option value="C">C: tudo na linha do nome</option><option value="D">D: formato IDO oficial</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
     <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
     <label class="chk">Tamanho de cada envio
@@ -270,20 +270,23 @@ async function wr(bytes,label){
   }
 }
 let notifId=1, registered=false, binding=false;
-async function sendLegacy(name,txt){
-  // Formato observado: 05 03 [total][n] | 1º pacote: [tipo 01][len texto][len fone 00][len nome] + dados
-  // dados = nome + texto. 1º pacote leva 12 bytes de dados, os seguintes 16.
-  const vC=$('nvar').value==='C'; let nm=utf(name).slice(0,32), tx=utf(txt).slice(0,160);
-  if(vC){nm=utf(name+': '+txt).slice(0,200);tx=[];}
-  const data=[...nm,...tx];
-  const parts=[data.slice(0,12)]; for(let o=12;o<data.length;o+=16) parts.push(data.slice(o,o+16));
-  const tot=parts.length;
-  for(let k=0;k<tot;k++){
-    const v=$('nvar').value, h1=v==='A'?[tx.length,0x00]:[0x00,tx.length];
-    const tp=Math.max(0,Math.min(255,parseInt($('ntype').value,10)||1));
-    const head=k===0?[0x05,0x03,tot,1,tp,...h1,nm.length]:[0x05,0x03,tot,k+1];
-    await wr(new Uint8Array([...head,...parts[k]]),'texto legado '+(k+1)+'/'+tot);
-  }
+async function sendLegacy(contact,text){
+  // Formato IDO oficial (SDK idoosmart): evtType + msgID(4) + lens + contato+fone+texto
+  const tp=Math.max(0,Math.min(255,parseInt($('ntype').value,10)||1));
+  const v=$('nvar').value;
+  const C=utf(contact).slice(0,63), P=[], T=utf(text).slice(0,249);
+  let payload;
+  if(v==='D'){ // documentado: evtType, msgID:4, lenContato, lenFone, lenTexto:2, dados
+    payload=[tp, ...le(notifId,4), C.length, P.length, T.length&255,(T.length>>8)&255, ...C,...P,...T];
+    notifId++;
+  }else if(v==='A'){ payload=[tp, T.length,0x00, C.length, ...C,...T]; }
+  else { payload=[tp, 0x00,T.length, C.length, ...C,...T]; }
+  // transporte observado: 05 03 [total][seq] por fatia de dados
+  const u=new Uint8Array(payload);
+  const chunks=[u.slice(0, Math.min(u.length, (v==='D'?8:4)+12))];
+  for(let i=chunks[0].length;i<u.length;i+=16) chunks.push(u.slice(i,i+16));
+  const tot=chunks.length;
+  for(let k=0;k<tot;k++) await wr(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'texto '+(k+1)+'/'+tot);
 }
 async function sendText(){
   if($('nfmt').value==='leg'){
