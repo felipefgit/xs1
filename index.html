@@ -85,6 +85,8 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <input type="text" id="ntxt" value="Corpo da mensagem aqui" aria-label="Mensagem" placeholder="Mensagem">
     <label class="chk">Formato
       <select id="nfmt" style="width:auto"><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
+    <label class="chk">Tipo (1 = SMS)
+      <input type="number" id="ntype" value="1" min="0" max="255" style="width:90px"></label>
     <label class="chk">Variante do cabeçalho
       <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option><option value="C">C: tudo na linha do nome</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
@@ -278,7 +280,8 @@ async function sendLegacy(name,txt){
   const tot=parts.length;
   for(let k=0;k<tot;k++){
     const v=$('nvar').value, h1=v==='A'?[tx.length,0x00]:[0x00,tx.length];
-    const head=k===0?[0x05,0x03,tot,1,0x01,...h1,nm.length]:[0x05,0x03,tot,k+1];
+    const tp=Math.max(0,Math.min(255,parseInt($('ntype').value,10)||1));
+    const head=k===0?[0x05,0x03,tot,1,tp,...h1,nm.length]:[0x05,0x03,tot,k+1];
     await wr(new Uint8Array([...head,...parts[k]]),'texto legado '+(k+1)+'/'+tot);
   }
 }
