@@ -106,6 +106,7 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
       </select></label>
     <input type="password" id="aikey" placeholder="Cole sua chave de API aqui" autocomplete="off">
     <p class="note" id="aihint">Chave do console.anthropic.com. Fica guardada só neste navegador.</p>
+    <input type="text" id="aimodel" placeholder="Modelo (deixe em branco p/ padrão)" autocomplete="off">
     <input type="text" id="aiq" placeholder="Sua pergunta (ex.: capital da França?)" autocomplete="off">
     <div class="row"><button id="aiask" disabled>Perguntar e enviar ao relógio</button></div>
     <p class="note" id="aiout"></p>
@@ -393,11 +394,11 @@ $('bn').addEventListener('click',sendText);
 
 /* ---- Assistente IA ---- */
 const AICFG={anthropic:{url:'https://api.anthropic.com/v1/messages',hint:'Chave do console.anthropic.com (sk-ant-...). Fica só neste navegador.'},
-  groq:{url:'https://api.groq.com/openai/v1/chat/completions',model:'llama-3.1-8b-instant',hint:'Chave grátis de console.groq.com (gsk_...).'},
+  groq:{url:'https://api.groq.com/openai/v1/chat/completions',model:'llama-3.3-70b-versatile',hint:'Chave grátis de console.groq.com (gsk_...).'},
   openai:{url:'https://api.openai.com/v1/chat/completions',model:'gpt-4o-mini',hint:'Chave de platform.openai.com (sk-...).'}};
 const SYS='Você é um assistente num relógio de tela minúscula. Responda em português, em no máximo 8 palavras, só o essencial. Sem introdução, sem pontuação final.';
 try{const k=localStorage.getItem('xs1_aikey');if(k)$('aikey').value=k;const p=localStorage.getItem('xs1_aiprov');if(p)$('aiprov').value=p;}catch(e){}
-function aiUpd(){const p=$('aiprov').value;$('aihint').textContent=AICFG[p].hint;$('aiask').disabled=!(dev&&dev.gatt.connected&&$('aikey').value&&$('aiq').value);}
+function aiUpd(){const p=$('aiprov').value;$('aihint').textContent=AICFG[p].hint+(AICFG[p].model?' Modelo padrão: '+AICFG[p].model:'');$('aiask').disabled=!(dev&&dev.gatt.connected&&$('aikey').value&&$('aiq').value);}
 $('aiprov').addEventListener('change',()=>{aiUpd();try{localStorage.setItem('xs1_aiprov',$('aiprov').value)}catch(e){}});
 $('aikey').addEventListener('input',()=>{aiUpd();try{localStorage.setItem('xs1_aikey',$('aikey').value)}catch(e){}});
 $('aiq').addEventListener('input',aiUpd);
@@ -408,12 +409,12 @@ async function askAI(){
     let r,txt;
     if(prov==='anthropic'){
       r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-        body:JSON.stringify({model:'claude-3-5-haiku-latest',max_tokens:60,system:SYS,messages:[{role:'user',content:q}]})});
+        body:JSON.stringify({model:($('aimodel').value.trim()||'claude-3-5-haiku-latest'),max_tokens:60,system:SYS,messages:[{role:'user',content:q}]})});
       const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||r.status);
       txt=(j.content&&j.content[0]&&j.content[0].text||'').trim();
     }else{
       r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+key},
-        body:JSON.stringify({model:cfg.model,max_tokens:60,messages:[{role:'system',content:SYS},{role:'user',content:q}]})});
+        body:JSON.stringify({model:($('aimodel').value.trim()||cfg.model),max_tokens:60,messages:[{role:'system',content:SYS},{role:'user',content:q}]})});
       const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||r.status);
       txt=(j.choices&&j.choices[0]&&j.choices[0].message.content||'').trim();
     }
