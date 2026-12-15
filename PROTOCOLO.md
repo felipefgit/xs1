@@ -50,6 +50,42 @@ Envio: `02 A0`. Resposta (offsets a partir do `02`):
 - Relógios mais novos podem usar o histórico **v3** (eventos `START_SYNC_V3_HEALTH`, protocolo `33 DA AD`).
   A resposta de `02 02` (tabela de funções) diz qual o seu relógio suporta.
 
+## Histórico de saúde v3 (protocol_v3_health_client.c)
+
+Testado no X-Watch Prisma: ele **não responde** ao v2 (`08 01 01 00`), então deve usar o v3.
+
+**Quadro v3** (mensagem cortada em pacotes BLE, cada um começando com `0x33`):
+`[DA AD DA AD][versão 01][tamanho LE16][cmd_id LE16][seq LE16][dados…][CRC16 LE]`
+(tamanho = 11 + dados, sem o CRC; o CRC cobre a mensagem a partir de `DA`).
+
+**Pedido de histórico:** `cmd_id = 0x0004`, dados de 5 bytes:
+`[operação: 00 start / 01 stop][tipo][flag][offset LE16]`.
+As respostas com os dados devem vir com `cmd_id = 0x0005` (log do app: "repeated get health data(cmd_id=0x5)").
+
+| Tipo | Dado |
+|---|---|
+| `01` | SpO2 |
+| `02` | Estresse (pressure) |
+| `03` | Batimentos |
+| `04` | Atividade / passos |
+| `05` | GPS |
+| `06` | Natação |
+| `07` | Sono |
+| `08` | Exercícios |
+| `09` | Ruído |
+| `0A` | Temperatura |
+| `0B` | Exercício por minuto |
+| `0C` | Pressão arterial |
+| `0E` | Respiração |
+| `10` | HRV |
+| `13` | ECG |
+| `18` | SpO2 contínuo |
+| `19` | HRV contínuo |
+
+## Observações do relógio real
+- `02 A0`: passos, calorias e distância conferem. O byte 18 veio `A0` em todas as leituras; não parece ser o batimento.
+- `03 01` funcionou; o dia da semana com segunda = 0 está certo. Ao corrigir uma data errada o relógio zera o contador do dia.
+
 ## Tabela evento → bytes (extraída automaticamente)
 
 Coluna 1 = número do evento que o Java usa; coluna 2 = `cmd key`; coluna 3 = nome no código

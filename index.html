@@ -124,7 +124,11 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <div class="row"><button id="hlive" disabled>Dados de hoje</button><button id="htime" class="ghost" disabled>Acertar hora</button></div>
     <div class="kv" id="hkv"><b>Passos</b><span>—</span><b>Calorias</b><span>—</span><b>Distância</b><span>—</span><b>Tempo ativo</b><span>—</span><b>Batimento</b><span>—</span></div>
     <p class="note">Histórico (experimental): pede ao relógio o resumo do que tem guardado. As respostas saem no log, para estudarmos o formato.</p>
-    <div class="row"><button id="hsync" class="ghost" disabled>Iniciar histórico</button><button id="hstop" class="ghost" disabled>Parar</button></div>
+    <div class="row"><button id="hsync" class="ghost" disabled>Histórico v2</button><button id="hstop" class="ghost" disabled>Parar v2</button></div>
+    <p class="note">Histórico v3 (quadros 33 DA AD, cmd 0x0004). Seu relógio não respondeu ao v2, então este é o mais provável.</p>
+    <label class="chk">Tipo
+      <select id="h3t" style="width:auto"><option value="4">Atividade / passos (0x04)</option><option value="7">Sono (0x07)</option><option value="3">Batimentos (0x03)</option><option value="1">SpO2 (0x01)</option><option value="2">Estresse (0x02)</option><option value="8">Exercícios (0x08)</option></select></label>
+    <div class="row"><button id="h3go" class="ghost" disabled>Pedir histórico v3</button><button id="h3st" class="ghost" disabled>Parar v3</button></div>
     <p class="note" id="hmsg"></p>
   </section>
 
@@ -213,7 +217,7 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
-  for(const id of ['hlive','htime','hsync','hstop']) $(id).disabled=!on;
+  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st']) $(id).disabled=!on;
   if(typeof aiUpd==='function') aiUpd();}
 
 function tally(src,dv){
@@ -298,6 +302,7 @@ async function wr(bytes,label){
     const dv=new DataView(p.buffer);add('out','AF6',hex(dv)+(label&&p===parts[0]?'  ← '+label:''),'');
   }
 }
+let v3buf=null, v3need=0;
 let notifId=1, registered=false, binding=false;
 async function wrRaw(bytes,label){ // escreve 1 pacote cru no 0x0AF6, sem refatiar
   const c=ch.af6; if(!c) throw new Error('0x0AF6 indisponível');
@@ -346,9 +351,17 @@ async function bind(){binding=true;$('bm2').textContent='Pedindo vínculo…';
   try{await wr(new Uint8Array([0x04,0x01,0x02,0x02,0x01,0x03]),'pedido de vínculo')}catch(e){$('bm2').textContent='Falhou: '+e.message}}
 async function onIn(lb,u){
   if(lb!=='AF7'||u.length<2) return;
-  if(u[0]===0x33&&u[1]===0xDA&&u.length>=12){
-    const cmd=u[8]|(u[9]<<8), ok=u.length>=14?((u[u.length-2]|(u[u.length-1]<<8))===crc16(u.slice(1,u.length-2))):false;
-    sys('  quadro cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+(u[10]|(u[11]<<8))+(ok?' (CRC ok)':''));return;
+  if(u[0]===0x33){ // quadro v3: 33 + [DA AD DA AD][ver][len LE16][cmd LE16][seq LE16][dados][crc16], em vários pacotes
+    if(u.length>=12&&u[1]===0xDA&&u[2]===0xAD){v3buf=Array.from(u.slice(1));v3need=(u[6]|(u[7]<<8))+2;}
+    else if(v3buf) v3buf.push(...u.slice(1));
+    else return;
+    if(v3buf.length>=v3need){
+      const m=v3buf.slice(0,v3need); v3buf=null;
+      const cmd=m[7]|(m[8]<<8), seq=m[9]|(m[10]<<8), body=m.slice(11,m.length-2);
+      const ok=((m[m.length-2]|(m[m.length-1]<<8))===crc16(m.slice(0,m.length-2)));
+      sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+(ok?' (CRC ok)':' (CRC não confere)')+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
+    }
+    return;
   }
   if(u[0]===0x07&&u[1]===0x40&&$('echo').checked){
     try{await wr(new Uint8Array([0x07,0x40,...u.slice(2,14)]),'eco do evento')}catch(e){sys('Eco falhou: '+e.message)}
@@ -363,8 +376,8 @@ async function onIn(lb,u){
     const st=u32(2),cal=u32(6),dist=u32(10),act=u32(14),hr=u[18];
     kv[1].textContent=st.toLocaleString('pt-BR');kv[3].textContent=cal+' kcal';
     kv[5].textContent=dist>=1000?(dist/1000).toFixed(2).replace('.',',')+' km':dist+' m';
-    kv[7].textContent=Math.floor(act/60)+' min ('+act+' s)';kv[9].textContent=hr?hr+' bpm':'—';
-    sys('  Hoje: '+st+' passos, '+cal+' kcal, '+dist+' m, ativo '+act+' s, '+hr+' bpm');
+    kv[7].textContent=Math.floor(act/60)+' min ('+act+' s)';kv[9].textContent=hr&&hr!==0xA0?hr+' bpm':'— (sem medida)';
+    sys('  Hoje: '+st+' passos, '+cal+' kcal, '+dist+' m, ativo '+act+' s'+(hr&&hr!==0xA0?', '+hr+' bpm':''));
   }
   if(u[0]===0x08) sys('  histórico: resposta 08 '+hx([u[1]])+(u[1]===0x01&&u.length>=6?' — dias guardados (bytes 2-5): '+[u[2],u[3],u[4],u[5]].join(', '):''));
   if(u[0]===0x02&&u[1]===0x01&&u.length>3) sys('  ID do aparelho: 0x'+((u[3]<<8)|u[2]).toString(16).toUpperCase());
@@ -463,6 +476,10 @@ $('htime').addEventListener('click',()=>{const d=new Date(),y=d.getFullYear();
   hcmd([0x03,0x01,y&255,y>>8,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds(),(d.getDay()+6)%7],'acertar hora')});
 $('hsync').addEventListener('click',()=>hcmd([0x08,0x01,0x01,0x00],'iniciar histórico'));
 $('hstop').addEventListener('click',()=>hcmd([0x08,0x02,0x00],'parar histórico'));
+// v3: cmd 0x0004, dados = [operação 0=start 1=stop][tipo][flag][offset LE16] (protocol_v3_health_client.c)
+const h3=async op=>{const t=+$('h3t').value;try{await wr(framed(0x0004,[op,t,0,0,0]),(op?'parar':'pedir')+' histórico v3 tipo 0x'+t.toString(16).padStart(2,'0'));$('hmsg').textContent='Enviado. Veja o log.'}catch(e){$('hmsg').textContent='Falhou: '+e.message}};
+$('h3go').addEventListener('click',()=>h3(0));
+$('h3st').addEventListener('click',()=>h3(1));
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
 $('hist').addEventListener('click',e=>{const h=e.target.dataset.h;if(h) $('hx').value=h});
