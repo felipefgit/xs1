@@ -149,6 +149,15 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <label class="chk"><input type="checkbox" id="iwfg" checked> Mostrar onde ficam hora e data</label>
     <div class="row"><button id="iwfb" class="ghost" disabled>Montar .iwf</button><a id="iwfd" class="note" style="display:none" download="custom1.iwf">Baixar custom1.iwf</a></div>
     <p class="note" id="iwfm"></p>
+    <h3 style="margin:14px 0 4px;font-size:15px">Enviar ao relógio</h3>
+    <p class="warn">Substitui o mostrador <b>custom1</b> do relógio pela sua foto. Deixe o relógio perto e a tela do iPhone ligada até terminar. Se der erro no meio, o relógio descarta o arquivo e continua com o mostrador antigo.</p>
+    <label class="chk">Tamanho de cada pacote
+      <select id="txp" style="width:auto"><option value="180">180 bytes (rápido, nome completo)</option><option value="20">20 bytes (lento, mais compatível)</option></select></label>
+    <label class="chk"><input type="checkbox" id="txo"> Avisar o tamanho original antes (D1 08), só se o envio normal for recusado</label>
+    <label class="chk"><input type="checkbox" id="txa"> Entendo que isso substitui o mostrador custom1</label>
+    <div class="row"><button id="txs" disabled>Enviar custom1</button><button id="txx" class="ghost" disabled>Cancelar</button></div>
+    <progress id="txbar" max="100" value="0" style="width:100%;display:none"></progress>
+    <p class="note" id="txm"></p>
   </section>
 
   <section class="card">
@@ -237,6 +246,7 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
   for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs','wfq']) $(id).disabled=!on;
+  txSync();
   if(typeof aiUpd==='function') aiUpd();}
 
 function tally(src,dv){
@@ -383,6 +393,7 @@ async function bind(){binding=true;$('bm2').textContent='Pedindo vínculo…';
   try{await wr(new Uint8Array([0x04,0x01,0x02,0x02,0x01,0x03]),'pedido de vínculo')}catch(e){$('bm2').textContent='Falhou: '+e.message}}
 async function onIn(lb,u){
   if(lb!=='AF7'||u.length<2) return;
+  if(u[0]===0xD1&&txWait){const w=txWait;txWait=null;w(u);return}
   if(u[0]===0x33){ // quadro v3: 33 + [DA AD DA AD][ver][len LE16][cmd LE16][seq LE16][dados][crc16], em vários pacotes
     if(u.length>=12&&u[1]===0xDA&&u[2]===0xAD){v3buf=Array.from(u.slice(1));v3need=u[6]|(u[7]<<8);}
     else if(v3buf) v3buf.push(...u.slice(1));
@@ -397,7 +408,7 @@ async function onIn(lb,u){
       if(cmd===0x0006||cmd===0x0007||cmd===0x0008){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);
         if(cmd===0x0006){const ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
           $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
-        if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, '+body[18]+' bits de cor');
+        if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, formato 0x'+hx([body[14]])+', bloco '+(body[17]|(body[18]<<8))+' bytes');
         if(cmd===0x0008) sys('  resposta do mostrador: '+(body[0]===0?'OK':'erro '+body[0])+', operação '+body[1]);}
     }
     return;
@@ -554,8 +565,113 @@ $('iwfb').addEventListener('click',async()=>{try{
   const p=document.createElement('canvas');p.width=174;p.height=196;const px=p.getContext('2d');iwfCover(px,iwfImg,174,196);
   const ents=iwfParse(iwfBase),out=iwfBuild(ents,{'bg.bmp':iwfRaw(cx,240,286),'preview.bmp':iwfRaw(px,174,196)});
   window.iwfOut=out;const a=$('iwfd');if(a.href) URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));a.style.display='';
-  $('iwfm').textContent='custom1.iwf montado: '+out.length+' bytes, '+ents.length+' recursos (fundo e prévia trocados pela sua foto).';sys('mostrador montado: custom1.iwf, '+out.length+' bytes')
+  $('iwfm').textContent='custom1.iwf montado: '+out.length+' bytes, '+ents.length+' recursos (fundo e prévia trocados pela sua foto).';sys('mostrador montado: custom1.iwf, '+out.length+' bytes');txSync()
 }catch(e){$('iwfm').textContent='Falhou: '+e.message}});
+// FastLZ level 2 compressor (port of fastlz.c, Ariya Hidayat, MIT license)
+function flz2(src){
+  const n=src.length,out=new Uint8Array(Math.max(66,Math.ceil(n*1.06)+16));let op=0;
+  if(n<4){if(n){out[op++]=n-1;for(let i=0;i<n;i++) out[op++]=src[i];out[0]|=32;return out.slice(0,op)}return out.slice(0,0)}
+  const HL=13,HM=(1<<HL)-1,MAXD=8191,MAXFAR=65535+MAXD-1,r16=p=>src[p]|(src[p+1]<<8);
+  const hf=p=>{let v=r16(p);v^=r16(p+1)^(v>>(16-HL));return v&HM};
+  const ht=new Int32Array(1<<HL);// all slots point to 0
+  const ipBound=n-2,ipLimit=n-12;let ip=0,copy=2;
+  out[op++]=31;out[op++]=src[ip++];out[op++]=src[ip++];
+  while(ip<ipLimit){
+    let ref,dist,len=3;const anchor=ip;let isMatch=false;
+    if(src[ip]===src[ip-1]&&r16(ip-1)===r16(ip+1)){dist=1;ip+=3;ref=anchor-1+3;isMatch=true}
+    else{
+      const h=hf(ip);ref=ht[h];dist=anchor-ref;ht[h]=anchor;
+      if(!(dist===0||dist>=MAXFAR||src[ref++]!==src[ip++]||src[ref++]!==src[ip++]||src[ref++]!==src[ip++])){
+        isMatch=true;
+        if(dist>=MAXD){ if(src[ip++]!==src[ref++]||src[ip++]!==src[ref++]) isMatch=false; else len+=2; }
+      }
+    }
+    if(!isMatch){
+      out[op++]=src[anchor];ip=anchor+1;copy++;
+      if(copy===32){copy=0;out[op++]=31}
+      continue;
+    }
+    ip=anchor+len;dist--;
+    if(!dist){const x=src[ip-1];while(ip<ipBound){if(src[ref++]!==x) break;else ip++}}
+    else{
+      let done=false;
+      for(let k=0;k<8;k++){if(src[ref++]!==src[ip++]){done=true;break}}
+      if(!done){while(ip<ipBound){if(src[ref++]!==src[ip++]) break}}
+    }
+    if(copy) out[op-copy-1]=copy-1; else op--;
+    copy=0;ip-=3;len=ip-anchor;
+    if(dist<MAXD){
+      if(len<7){out[op++]=(len<<5)+(dist>>8);out[op++]=dist&255}
+      else{out[op++]=(7<<5)+(dist>>8);for(len-=7;len>=255;len-=255) out[op++]=255;out[op++]=len;out[op++]=dist&255}
+    }else{
+      dist-=MAXD;
+      if(len<7){out[op++]=(len<<5)+31;out[op++]=255;out[op++]=dist>>8;out[op++]=dist&255}
+      else{out[op++]=(7<<5)+31;for(len-=7;len>=255;len-=255) out[op++]=255;out[op++]=len;out[op++]=255;out[op++]=dist>>8;out[op++]=dist&255}
+    }
+    ht[hf(ip)]=ip;ip++;ht[hf(ip)]=ip;ip++;
+    out[op++]=31;
+  }
+  while(ip<=ipBound+1-0&&ip<n){out[op++]=src[ip++];copy++;if(copy===32){copy=0;out[op++]=31}}
+  if(copy) out[op-copy-1]=copy-1; else op--;
+  out[0]|=32;
+  return out.slice(0,op);
+}
+// Arquivo .lz do VeryFit: blocos de "bs" bytes, cada um [tamanho comprimido u32 big-endian][FastLZ nível 2]
+function lzFile(src,bs){const parts=[];let tot=0;
+  for(let o=0;o<src.length;o+=bs){const c=flz2(src.subarray(o,Math.min(o+bs,src.length)));const h=new Uint8Array(4);
+    h[0]=c.length>>>24;h[1]=(c.length>>>16)&255;h[2]=(c.length>>>8)&255;h[3]=c.length&255;parts.push(h,c);tot+=4+c.length}
+  const out=new Uint8Array(tot);let p=0;for(const x of parts){out.set(x,p);p+=x.length}return out}
+// Envio de arquivo (data_tran.c, libVeryFitMulti.so), tudo no 0x0AF6 sem resposta; respostas D1 chegam no 0x0AF7.
+// D1 01 [tipo FF][tamanho u32][compressão 02][nome] → D1 01 [0=ok | 0x18/0x19 organizando, [3]=segundos]
+// D1 05 [PRN] → D1 05 00;  dados D1 02 00 [bloco] × PRN → aviso D1 02 [erro][soma u32][offset u32]
+// D1 03 [soma total u32] → D1 03 00 = concluído.  Soma = soma simples de todos os bytes enviados.
+let txWait=null,txBusy=false,txStop=false;
+function txSync(){$('txs').disabled=!(ch.af6&&window.iwfOut&&$('txa').checked)||txBusy;$('txx').disabled=!txBusy}
+$('txa').addEventListener('change',txSync);
+const txReply=(ms,what)=>new Promise((res,rej)=>{const t=setTimeout(()=>{if(txWait===f){txWait=null;rej(new Error('o relógio não respondeu ('+what+')'))}},ms);const f=u=>{clearTimeout(t);res(u)};txWait=f});
+async function txW(b){const c=ch.af6;if(!c) throw new Error('0x0AF6 indisponível');if(txStop) throw new Error('cancelado');
+  if(c.writeValueWithoutResponse) await c.writeValueWithoutResponse(b); else if(c.writeValueWithResponse) await c.writeValueWithResponse(b); else await c.writeValue(b)}
+async function txCmd(b,label,ms){const p=txReply(ms||10000,label);await txW(b);add('out','AF6',hx(b)+'  ← '+label,'');const u=await p;sys('  resposta '+hx(u));return u}
+async function txSend(iwf){
+  const P=+$('txp').value,lz=lzFile(iwf,4096),name='custom1.iwf.lz',nm=utf(name),PRN=10,DATA=P-3;
+  let sum=0;for(const x of lz) sum=(sum+x)>>>0;
+  sys('envio: custom1.iwf '+iwf.length+' bytes → comprimido '+lz.length+' bytes, soma 0x'+sum.toString(16).toUpperCase()+', pacotes de '+P+' bytes');
+  const nameField=8+nm.length<=P?nm:Array.from({length:12},(_,i)=>nm[i]||0);
+  if($('txo').checked){const u=await txCmd(new Uint8Array([0xD1,0x08,0xFF,...le(iwf.length,4),0x02,...nameField]),'tamanho original',10000);
+    if(u[1]!==0x08||u[2]!==0) throw new Error('D1 08 recusado (código '+u[2]+')')}
+  for(let tries=0;;tries++){
+    const u=await txCmd(new Uint8Array([0xD1,0x01,0xFF,...le(lz.length,4),0x02,...nameField]),'iniciar envio de '+name,15000);
+    if(u[1]!==0x01) throw new Error('resposta inesperada ao início');
+    if(u[2]===0) break;
+    if((u[2]===0x18||u[2]===0x19)&&tries<3){const s=Math.max(2,u[3]||5);$('txm').textContent='O relógio está organizando a memória, aguardando '+s+' s…';await new Promise(r=>setTimeout(r,s*1000));continue}
+    throw new Error('o relógio recusou o início (código '+u[2]+')');
+  }
+  const u5=await txCmd(new Uint8Array([0xD1,0x05,PRN]),'PRN '+PRN,10000);
+  if(u5[1]!==0x05||u5[2]!==0) throw new Error('PRN recusado (código '+u5[2]+')');
+  let off=0,ck=0,lastLog=0;const t0=Date.now();$('txbar').style.display='';
+  while(off<lz.length){
+    const p=txReply(20000,'aviso de recebimento');let o=off,s=ck;
+    for(let k=0;k<PRN&&o<lz.length;k++){const n=Math.min(DATA,lz.length-o),b=new Uint8Array(3+n);b[0]=0xD1;b[1]=0x02;b.set(lz.subarray(o,o+n),3);
+      for(let i=0;i<n;i++) s=(s+lz[o+i])>>>0;await txW(b);o+=n}
+    const u=await p;
+    if(u[1]!==0x02) throw new Error('resposta inesperada no meio do envio: '+hx(u));
+    if(u[2]!==0) throw new Error('o relógio acusou erro '+u[2]+' no recebimento');
+    const rs=(u[3]|(u[4]<<8)|(u[5]<<16)|(u[6]<<24))>>>0,ro=(u[7]|(u[8]<<8)|(u[9]<<16)|(u[10]<<24))>>>0;
+    if(ro!==o||rs!==s) throw new Error('o relógio recebeu '+ro+' bytes (soma 0x'+rs.toString(16)+') mas foram enviados '+o+' (soma 0x'+s.toString(16)+'). Tente com pacotes de 20 bytes.');
+    off=o;ck=s;const pc=Math.floor(off*100/lz.length);$('txbar').value=pc;
+    $('txm').textContent='Enviando… '+pc+'% ('+off+' de '+lz.length+' bytes, '+Math.round((Date.now()-t0)/1000)+' s)';
+    if(pc>=lastLog+10||off===lz.length){lastLog=pc-pc%10;sys('  enviado '+off+' de '+lz.length+' bytes ('+pc+'%)')}
+  }
+  const u3=await txCmd(new Uint8Array([0xD1,0x03,...le(sum,4)]),'fim do envio, soma 0x'+sum.toString(16).toUpperCase(),60000);
+  if(u3[1]!==0x03||u3[2]!==0) throw new Error('o relógio não aceitou o arquivo no final (código '+u3[2]+')');
+  return Math.round((Date.now()-t0)/1000);
+}
+$('txs').addEventListener('click',async()=>{if(txBusy||!window.iwfOut) return;txBusy=true;txStop=false;txSync();$('txm').textContent='Começando…';
+  try{const s=await txSend(window.iwfOut);$('txbar').value=100;$('txm').textContent='Pronto! Arquivo aceito pelo relógio em '+s+' s. Ativando o custom1…';sys('envio concluído');
+    try{await wf8(1,'custom1.iwf');$('txm').textContent='Pronto! Enviado em '+s+' s e custom1 ativado. Se não aparecer, toque em custom1 na lista de mostradores.'}catch(e){}
+  }catch(e){$('txm').textContent='Falhou: '+e.message;sys('envio falhou: '+e.message)}
+  finally{txBusy=false;txWait=null;txSync()}});
+$('txx').addEventListener('click',()=>{txStop=true;if(txWait){const w=txWait;txWait=null;w(new Uint8Array([0xD1,0xFF,0xFF]))}$('txm').textContent='Cancelando…'});
 $('h3st').addEventListener('click',()=>h3(1));
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});

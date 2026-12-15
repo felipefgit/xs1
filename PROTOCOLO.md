@@ -127,21 +127,22 @@ Resposta: `[código de erro][operação][nome 30]`.
 No X-Watch Prisma: mostradores `7856cw1.iwf` … `7856cw8.iwf` (fábrica) e `custom1.iwf` (foto do VeryFit).
 Tela: 240 × 286 px, 16 bits de cor (`0x0007` → bytes 10–11 largura, 12–13 altura, 18 bits), plataforma "139".
 
-## Transferência de arquivo (data_tran.c) — em decifração
+## Transferência de arquivo (data_tran.c) — decifrada
 
-Usada para instalar mostradores. Comando legado `D1` (20 bytes):
+Validada executando o próprio `data_tran.c` do VeryFit num emulador ARM com um relógio simulado (ainda não testada no relógio real). Todos os pacotes vão no **0x0AF6 sem resposta**; as respostas `D1` chegam no **0x0AF7**. `P` = tamanho do pacote (MTU do app; com P ≥ 8 + nome, o nome vai inteiro; senão vão só 12 bytes).
 
-| Pacote | Formato |
-|---|---|
-| `D1 01` início | `[D1][01][tipo][tamanho uint32 LE][compressão][nome, 12 bytes]` (versão longa se o MTU permitir nome maior) |
-| `D1 08` início (variante) | mesmo formato com key `08` |
-| `D1 02` | troca de MTU/PRN e aviso de conclusão ("wait ble reply cmd 0xd1 0x02") |
-| `D1 03` | 6 bytes (offset/continuação) |
-| `D1 05` | `[D1][05][valor]` (PRN) |
+| Passo | App → relógio | Relógio → app |
+|---|---|---|
+| (opcional, se a tabela de funções pedir) | `D1 08 FF [tamanho original u32 LE] 02 [nome]` | `D1 08 00` |
+| início | `D1 01 [tipo FF] [tamanho u32 LE] [compressão 02] [nome]` | `D1 01 00` ok; `18`/`19` = organizando memória, `[3]` = segundos para esperar |
+| PRN | `D1 05 [PRN]` (10) | `D1 05 00` |
+| dados | `D1 02 00 [até P−3 bytes]`, PRN pacotes seguidos | depois de cada PRN (e no fim): `D1 02 [erro] [soma u32 LE] [offset u32 LE]` |
+| fim | `D1 03 [soma total u32 LE]` | `D1 03 00` = aceito |
 
-O relógio confirma blocos com "notice packets" contendo offset e código de verificação
-(`cal_check_code_optimized`); códigos 0x18/0x19 = "relógio precisa organizar o espaço".
-Falta: onde vão os dados (provavelmente `0x0AF1`), o algoritmo do código de verificação e o formato `.iwf`.
+- **Soma** = soma simples (u32) de todos os bytes enviados até ali. O app confere soma e offset em cada aviso.
+- **Mostrador:** nome `custom1.iwf.lz`, tipo 255, compressão 2, arquivo = `.iwf` comprimido em blocos de `blockSize` (4096): cada bloco `[tamanho comprimido u32 big-endian][FastLZ nível 2]`. O compressor da página gera exatamente o mesmo arquivo que `mkWatchFace::makeCompressionFile`.
+- Depois do envio o VeryFit ativa o mostrador (`0x0008` operação 1).
+- Bits da tabela de funções usados: `+0x7f` bit 0 manda o `D1 08`; `+0x02` bit 0 permite continuar envio interrompido; `+0xc9` bit 0 espera `D1 02` no fim.
 
 ## Observações do relógio real
 - `02 A0`: passos, calorias e distância conferem. O byte 18 veio `A0` em todas as leituras; não parece ser o batimento.
@@ -361,4 +362,4 @@ Gerado por `mkWatchFace::makeIwfFile` (`make_iwf_file(pasta, saída, formato, co
 
 **Validação:** o `.iwf` de referência (`mostrador/custom1-base.iwf`) foi gerado executando o próprio código ARM do VeryFit num emulador (Unicorn) com o molde original, formato 0x85, compressão 0, tabela de funções zerada. O montador em JavaScript da página reproduz esse arquivo byte a byte (exceto a prévia, que é recortada da foto).
 
-**Ainda falta:** a transferência para o relógio (`D1`, ver acima) e saber se o relógio exige compressão (`compression_method` vem da tabela de funções; com 0 o arquivo vai sem compressão).
+**Envio:** ver "Transferência de arquivo". O `.iwf` vai comprimido (`.iwf.lz`).
