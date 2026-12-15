@@ -410,8 +410,9 @@ async function onIn(lb,u){
       if(cmd===0x0006||cmd===0x0007||cmd===0x0008){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);
         if(cmd===0x0006){let ns=[];
           if(body.length>=7){const n=body[1]|(body[2]<<8),av=body[3]|(body[4]<<8),mx=body[5]|(body[6]<<8);
-            for(let i=0;i<n&&7+30*i<body.length;i++){let x='';for(let k=7+30*i;k<7+30*i+30&&k<body.length&&body[k];k++) x+=String.fromCharCode(body[k]);if(x) ns.push(x)}
-            wfInfo={n,av,mx,ns};$('wfm').textContent=n+' mostradores no relógio · espaços livres: '+av+' · tamanho máximo: '+mx;sys('  lista: '+n+' mostradores, livres '+av+', máximo '+mx);iwfNameSync()}
+            // cada item: [tipo u8][tamanho do nome u8][3 bytes][nome], ex. 01 0B 00 00 00 "7856cw1.iwf"
+            for(let i=0,q=7;i<n&&q+5<=body.length;i++){const L=body[q+1];if(!L||q+5+L>body.length) break;ns.push(String.fromCharCode(...body.slice(q+5,q+5+L)));q+=5+L}
+            wfInfo={n,av,mx,ns};$('wfm').textContent=n+' mostradores no relógio · espaços livres: '+av+' · tamanho máximo: '+mx+' KB';sys('  lista: '+n+' mostradores, livres '+av+', máximo '+mx+' KB');iwfNameSync()}
           if(!ns.length) ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
           $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
         if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, formato 0x'+hx([body[14]])+', bloco '+(body[17]|(body[18]<<8))+' bytes');
@@ -688,6 +689,7 @@ $('txs').addEventListener('click',async()=>{if(txBusy||!window.iwfOut) return;tx
   const nm=window.iwfOutName||'custom1';
   try{const s=await txSend(window.iwfOut);$('txbar').value=100;$('txm').textContent='Pronto! Arquivo aceito pelo relógio em '+s+' s. Ativando o '+nm+'…';sys('envio concluído');
     try{await wf8(1,nm+'.iwf');$('txm').textContent='Pronto! Enviado em '+s+' s e '+nm+' ativado. Se não aparecer, toque em '+nm+' na lista de mostradores.'}catch(e){}
+    setTimeout(()=>{wf(0x0006,'listar mostradores').catch(()=>{})},1500);
   }catch(e){$('txm').textContent='Falhou: '+e.message;sys('envio falhou: '+e.message)}
   finally{txBusy=false;txWait=null;txSync()}});
 $('txx').addEventListener('click',()=>{txStop=true;if(txWait){const w=txWait;txWait=null;w(new Uint8Array([0xD1,0xFF,0xFF]))}$('txm').textContent='Cancelando…'});
