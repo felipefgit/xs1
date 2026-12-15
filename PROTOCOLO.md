@@ -369,3 +369,5 @@ Gerado por `mkWatchFace::makeIwfFile` (`make_iwf_file(pasta, saída, formato, co
 `[versão u8][quantidade u16 LE][espaços livres u16 LE][tamanho máximo u16 LE, KB]` e depois `quantidade` itens `[tipo u8][tamanho do nome u8][3 bytes][nome]`, ex. `01 0B 00 00 00 "7856cw1.iwf"`. No XS-1 (dez. 2026): 9 mostradores, 1 livre, máximo 1024. Campos do JSON do VeryFit: version, availableCount, fileMaxSize, item[].fileName (`jni_watch_face_init`, 0x14a1e8).
 
 Vários mostradores de foto: a página troca `"name"`/`"description"` do `iwf.json` e envia `customN.iwf.lz`. Confirmado no relógio: `custom2.iwf.lz` foi aceito e ativado. A resposta 0x0008 com erro 5 = nome não encontrado.
+
+Apagar: `0x0008` operação 2 com o nome. Resposta `[erro][operação][nome]` (0 = OK, 5 = não encontrado). A página só deixa apagar depois de saber qual está ativo e nunca apaga o ativo.

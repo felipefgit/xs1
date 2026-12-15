@@ -32,6 +32,7 @@ header p{margin:6px 0 0;opacity:.85;font-size:15px}
 #st{display:flex;align-items:center;gap:8px;font-weight:600;background:rgba(255,255,255,.14);padding:8px 12px;border-radius:999px;font-size:15px}
 #dot{width:10px;height:10px;border-radius:50%;background:#ff8a4c}
 #dot.on{background:#4ade80}
+#wfn.del button{border-color:#e5484d;color:#ff6b6f}
 </style>
 <header><div class="in">
   <div><h1>XS-1 Lab</h1><p>Escuta e teste do canal 0x0AF0 do X-Watch Prisma</p></div>
@@ -134,10 +135,11 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
 
   <section class="card">
     <h2>Mostradores</h2>
-    <p class="note">Ver e trocar os mostradores já instalados no relógio (comando v3 0x0008: 0 consultar, 1 usar). Não apaga nada.</p>
+    <p class="note">Ver e trocar os mostradores já instalados no relógio (comando v3 0x0008: 0 consultar, 1 usar, 2 apagar).</p>
     <div class="row"><button id="wfl" class="ghost" disabled>Listar mostradores</button><button id="wfq" class="ghost" disabled>Qual está ativo?</button><button id="wfs" class="ghost" disabled>Info da tela</button></div>
     <p class="note">Toque num mostrador da lista para usá-lo no relógio:</p>
     <div class="row" id="wfn"><span class="note">Liste primeiro.</span></div>
+    <label class="chk"><input type="checkbox" id="wfdel"> Modo apagar: tocar num mostrador APAGA ele do relógio (pede confirmação)</label>
     <p class="note" id="wfm"></p>
   </section>
 
@@ -416,7 +418,10 @@ async function onIn(lb,u){
           if(!ns.length) ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
           $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
         if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, formato 0x'+hx([body[14]])+', bloco '+(body[17]|(body[18]<<8))+' bytes');
-        if(cmd===0x0008) sys('  resposta do mostrador: '+(body[0]===0?'OK':'erro '+body[0])+', operação '+body[1]);}
+        if(cmd===0x0008){let nm='';for(let k=2;k<body.length&&body[k];k++) nm+=String.fromCharCode(body[k]);
+          sys('  resposta do mostrador: '+(body[0]===0?'OK':body[0]===5?'erro 5 (não encontrado)':'erro '+body[0])+', operação '+body[1]+(nm?' ('+nm+')':''));
+          if(body[0]===0&&(body[1]===0||body[1]===1)&&/\.iwf$/.test(nm)){wfActive=nm;$('wfm').textContent='Ativo: '+nm}
+          if(body[1]===2){$('wfm').textContent=body[0]===0?'Apagado: '+nm+'. Atualizando a lista…':'O relógio não apagou '+nm+' (erro '+body[0]+').';if(body[0]===0) setTimeout(()=>wf(0x0006,'listar mostradores'),800)}}}
     }
     return;
   }
@@ -542,8 +547,17 @@ $('wfl').addEventListener('click',()=>wf(0x0006,'listar mostradores'));
 $('wfs').addEventListener('click',()=>wf(0x0007,'info da tela'));
 const wfName=n=>{const b=Array.from(utf(n)).slice(0,30);while(b.length<30)b.push(0);return b};
 $('wfq').addEventListener('click',()=>wf8(0,''));
-const wf8=async(op,name)=>{try{await wr(framed(0x0008,[op,...wfName(name)]),op?'usar mostrador '+name:'qual mostrador está ativo');$('wfm').textContent=op?'Pedido enviado: '+name:'Consulta enviada.'}catch(e){$('wfm').textContent='Falhou: '+e.message}};
-$('wfn').addEventListener('click',e=>{const n=e.target.dataset.wf;if(n) wf8(1,n)});
+const WFOP=['qual mostrador está ativo','usar mostrador ','APAGAR mostrador '];
+const wf8=async(op,name)=>{try{await wr(framed(0x0008,[op,...wfName(name)]),WFOP[op]+(op?name:''));$('wfm').textContent=op===2?'Pedido para apagar enviado: '+name:op?'Pedido enviado: '+name:'Consulta enviada.'}catch(e){$('wfm').textContent='Falhou: '+e.message}};
+// mostrador ativo: vem na resposta do 0x0008 (operação 0 ou 1 com OK)
+let wfActive=null;
+$('wfn').addEventListener('click',e=>{const n=e.target.dataset.wf;if(!n) return;
+  if(!$('wfdel').checked){wf8(1,n);return}
+  if(!wfActive){$('wfm').textContent='Toque em “Qual está ativo?” (ou ative um mostrador) antes de apagar, para não apagar o que está em uso.';return}
+  if(wfActive===n){$('wfm').textContent=n+' é o mostrador ativo agora. Troque para outro antes de apagar.';return}
+  if(!confirm('Apagar '+n+' do relógio?\n\nNão dá para desfazer pela página. Mostradores de fábrica (7856cw…) só voltam se o VeryFit oferecer de novo.')) return;
+  wf8(2,n)});
+$('wfdel').addEventListener('change',()=>{$('wfn').classList.toggle('del',$('wfdel').checked)});
 // Mostrador de foto: monta custom1.iwf (formato de mkWatchFace::makeIwfFile, libVeryFitMulti.so).
 // Arquivo: "iwf\0" + u16 versão 1 + u16 N; N entradas de 40 bytes [nome 32][offset u32][tamanho u32]; depois os dados.
 // Imagem: "RAW\0" + u16 largura + u16 altura + u8 formato (0x85) + 7 zeros + pixels RGB565 big-endian, de cima para baixo.
