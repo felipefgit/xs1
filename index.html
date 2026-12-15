@@ -133,6 +133,13 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
   </section>
 
   <section class="card">
+    <h2>Mostradores (só leitura)</h2>
+    <p class="note">Primeiro passo para o mostrador personalizado: ver quais mostradores o relógio tem e o formato da tela. Não muda nada no relógio.</p>
+    <div class="row"><button id="wfl" class="ghost" disabled>Listar mostradores</button><button id="wfs" class="ghost" disabled>Info da tela</button></div>
+    <p class="note" id="wfm"></p>
+  </section>
+
+  <section class="card">
     <h2>4. Vincular (bind)</h2>
     <p class="warn">Faz o relógio aceitar este navegador como "celular dono". Pode desvincular o app VeryFit, que depois precisa ser pareado de novo. Só use se o texto não aparecer sem isso.</p>
     <label class="chk"><input type="checkbox" id="barm"> Entendo que o VeryFit pode desvincular</label>
@@ -217,7 +224,7 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
-  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st']) $(id).disabled=!on;
+  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs']) $(id).disabled=!on;
   if(typeof aiUpd==='function') aiUpd();}
 
 function tally(src,dv){
@@ -375,6 +382,7 @@ async function onIn(lb,u){
       const ck=crc===null?'':(crc===crc16(m)?' (CRC ok)':' (CRC não confere)');
       sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+ck+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
       if(cmd===0x0004&&body.length>=13) v3health(body);
+      if(cmd===0x0006||cmd===0x0007){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);}
     }
     return;
   }
@@ -494,6 +502,10 @@ $('hstop').addEventListener('click',()=>hcmd([0x08,0x02,0x00],'parar histórico'
 // v3: cmd 0x0004, dados = [operação 0=start 1=stop][tipo][flag][offset LE16] (protocol_v3_health_client.c)
 const h3=async op=>{const t=+$('h3t').value;try{await wr(framed(0x0004,[op,t,0,0,0]),(op?'parar':'pedir')+' histórico v3 tipo 0x'+t.toString(16).padStart(2,'0'));$('hmsg').textContent='Enviado. Veja o log.'}catch(e){$('hmsg').textContent='Falhou: '+e.message}};
 $('h3go').addEventListener('click',()=>h3(0));
+// Mostradores v3 (libVeryFitMulti.so): 0x0006 lista, 0x0007 info da tela; sem dados
+const wf=async(cmd,label)=>{try{await wr(framed(cmd,[]),label);$('wfm').textContent='Enviado. A resposta aparece no log.'}catch(e){$('wfm').textContent='Falhou: '+e.message}};
+$('wfl').addEventListener('click',()=>wf(0x0006,'listar mostradores'));
+$('wfs').addEventListener('click',()=>wf(0x0007,'info da tela'));
 $('h3st').addEventListener('click',()=>h3(1));
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
