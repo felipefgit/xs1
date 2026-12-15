@@ -133,9 +133,11 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
   </section>
 
   <section class="card">
-    <h2>Mostradores (só leitura)</h2>
-    <p class="note">Primeiro passo para o mostrador personalizado: ver quais mostradores o relógio tem e o formato da tela. Não muda nada no relógio.</p>
-    <div class="row"><button id="wfl" class="ghost" disabled>Listar mostradores</button><button id="wfs" class="ghost" disabled>Info da tela</button></div>
+    <h2>Mostradores</h2>
+    <p class="note">Ver e trocar os mostradores já instalados no relógio (comando v3 0x0008: 0 consultar, 1 usar). Não apaga nada.</p>
+    <div class="row"><button id="wfl" class="ghost" disabled>Listar mostradores</button><button id="wfq" class="ghost" disabled>Qual está ativo?</button><button id="wfs" class="ghost" disabled>Info da tela</button></div>
+    <p class="note">Toque num mostrador da lista para usá-lo no relógio:</p>
+    <div class="row" id="wfn"><span class="note">Liste primeiro.</span></div>
     <p class="note" id="wfm"></p>
   </section>
 
@@ -224,7 +226,7 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
-  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs']) $(id).disabled=!on;
+  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs','wfq']) $(id).disabled=!on;
   if(typeof aiUpd==='function') aiUpd();}
 
 function tally(src,dv){
@@ -382,7 +384,11 @@ async function onIn(lb,u){
       const ck=crc===null?'':(crc===crc16(m)?' (CRC ok)':' (CRC não confere)');
       sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+ck+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
       if(cmd===0x0004&&body.length>=13) v3health(body);
-      if(cmd===0x0006||cmd===0x0007){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);}
+      if(cmd===0x0006||cmd===0x0007||cmd===0x0008){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);
+        if(cmd===0x0006){const ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
+          $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
+        if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, '+body[18]+' bits de cor');
+        if(cmd===0x0008) sys('  resposta do mostrador: operação '+body[0]+(body.length>31?', código '+body[31]:''));}
     }
     return;
   }
@@ -506,6 +512,10 @@ $('h3go').addEventListener('click',()=>h3(0));
 const wf=async(cmd,label)=>{try{await wr(framed(cmd,[]),label);$('wfm').textContent='Enviado. A resposta aparece no log.'}catch(e){$('wfm').textContent='Falhou: '+e.message}};
 $('wfl').addEventListener('click',()=>wf(0x0006,'listar mostradores'));
 $('wfs').addEventListener('click',()=>wf(0x0007,'info da tela'));
+const wfName=n=>{const b=Array.from(utf(n)).slice(0,30);while(b.length<30)b.push(0);return b};
+$('wfq').addEventListener('click',()=>wf8(0,''));
+const wf8=async(op,name)=>{try{await wr(framed(0x0008,[op,...wfName(name)]),op?'usar mostrador '+name:'qual mostrador está ativo');$('wfm').textContent=op?'Pedido enviado: '+name:'Consulta enviada.'}catch(e){$('wfm').textContent='Falhou: '+e.message}};
+$('wfn').addEventListener('click',e=>{const n=e.target.dataset.wf;if(n) wf8(1,n)});
 $('h3st').addEventListener('click',()=>h3(1));
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
