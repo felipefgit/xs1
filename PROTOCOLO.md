@@ -376,3 +376,22 @@ Apagar: `0x0008` operação 2 com o nome. Resposta `[erro][operação][nome]` (0
 
 Igual ao VeryFit (`ActionsPhotoDial.replaceTempCwdConfig`): troca `x`/`y` dos itens `time`, `day` e `week` do `iwf.json` pelas posições do `app.json` do molde (tipos 1, 3, 7, 9 = cantos) e põe `fgcolor` = `0xFF` + RRGGBB. Paleta do VeryFit: BFA8FF FF3333 826F60 FF8542 5CA4AC 7DC498 4694FF 4C68BE 718B83 B4C21D CC8A89 FFD508 FDF19F FFE0BF C4DAE9 F2F2F2.
 Números e dias da semana são imagens `RAW` formato `0x66`: 4 bits de opacidade por pixel, 2 pixels por byte (nibble alto = pixel da esquerda), linhas de (w+1)/2 bytes; o relógio pinta com o `fgcolor`. A página pode redesenhar `num_0..10` (28×44 e 20×44 para os dois-pontos), `num_date_0..9` (16×26) e `week_en_*` (62×26) com outra fonte, mantendo os tamanhos.
+
+## Tempo, ajustes e mensagens (decifrados rodando a libVeryFitMulti.so no emulador)
+
+O VeryFit manda cada comando como JSON para `WriteJsonData(json, evt)`; a biblioteca converte para bytes. Rodando `jni_json_data_notice_data_handle` no emulador (depois de `protocol_init` e dos `jni_*_init`) dá para ver os bytes exatos. Números de evento em `mandrake/basilisk.java`.
+
+| Ajuste | evt | Bytes |
+|---|---|---|
+| Hora | 104 | `03 01 [ano u16][mês][dia][h][min][s][dia da semana seg=0][00×4][fuso u16]` (fuso em horas; negativo vira 12+|fuso|) |
+| Meta | 105 | `03 03 00 [passos u32] 00 00 [caminhada u16] [tipo=1] [aviso AA/55] [hora u32]` |
+| Lembrete para se mexer | 101 | `03 20 [ini h][ini m][fim h][fim m][intervalo u16][bit0 ligado, bits1..7 seg..dom] 00` |
+| Batimentos | 113 | `03 25 [modo 88 auto/99 contínuo/55 desl.][tem horário][ini h m][fim h m][intervalo]` |
+| Levantar o pulso | 114 | `03 28 [AA/55][segundos acesa][tem horário][ini h m][fim h m]` |
+| Não perturbe | 116 | `03 29 [AA/55][ini h m][fim h m][tem horário 2=sim] 00 [sesta AA/55][ini h m][fim h m][dia todo][inteligente]` |
+| Liga o tempo | 150 | `03 2D AA` |
+| SpO2 | 162 | `03 44 [AA/55][ini h m][fim h m][aviso baixo AA/55][valor][notificar][intervalo]` |
+
+Tempo v3 (evt 5045, cmd `0x003A`, versão 1, 201 bytes): `[1][mês][dia][h][min][s][dia da semana dom=0][tipo][temp][máx][mín]` (temperaturas +100), 24 horas × `[tipo][temp][chuva %]`, `[ar u16][chuva u16][umidade][UV][vento Beaufort][nascer h m][pôr h m]`, 7 dias × `[tipo][máx][mín]`, `[vento km/h][pressão u32 hPa×100]`, 5 zeros, `[tamanho][cidade UTF-8, até 75]`.
+
+Mensagem v3 (evt 5012, cmd `0x000B`): `01 00 [tem contato][tem telefone][tem texto][tipo] 30 [msgID u32] 00×6` e, para cada campo presente, `01 [tamanho u32] [UTF-8]`. Limites do app: contato e telefone 32 bytes, texto 64/128/250.

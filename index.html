@@ -33,6 +33,7 @@ header p{margin:6px 0 0;opacity:.85;font-size:15px}
 #st{display:flex;align-items:center;gap:8px;font-weight:600;background:rgba(255,255,255,.14);padding:8px 12px;border-radius:999px;font-size:15px}
 #dot{width:10px;height:10px;border-radius:50%;background:#ff8a4c}
 #dot.on{background:#4ade80}
+h3.sub{margin:16px 0 4px;font-size:15px}
 #wfn.del button{border-color:#e5484d;color:#ff6b6f}
 </style>
 <header><div class="in">
@@ -86,11 +87,13 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <input type="text" id="ntit" value="Claude" aria-label="Remetente" placeholder="Remetente">
     <input type="text" id="ntxt" value="Corpo da mensagem aqui" aria-label="Mensagem" placeholder="Mensagem">
     <label class="chk">Formato
-      <select id="nfmt" style="width:auto"><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
+      <select id="nfmt" style="width:auto"><option value="v3" selected>VeryFit v3 0x000B (recomendado)</option><option value="leg">Legado 05 03 (ID115)</option><option value="frm">Quadro 0x0060 (Gadgetbridge)</option></select></label>
     <label class="chk">Tipo (1 = SMS)
       <input type="number" id="ntype" value="1" min="0" max="255" style="width:90px"></label>
     <label class="chk">Variante do cabeçalho
       <select id="nvar" style="width:auto"><option value="B">B: 01 00 [texto] [nome]</option><option value="A">A: 01 [texto] 00 [nome]</option><option value="C">C: tudo na linha do nome</option><option value="D">D: formato IDO oficial</option></select></label>
+    <label class="chk">Tamanho máximo do texto (v3)
+      <select id="nmax" style="width:auto"><option value="64">64 bytes</option><option value="128" selected>128 bytes</option><option value="250">250 bytes</option></select></label>
     <div class="row"><button id="bn" disabled>Mostrar no relógio</button><span class="note" id="nm"></span></div>
     <label class="chk"><input type="checkbox" id="echo" checked> Responder eventos do relógio (07 40) automaticamente</label>
     <label class="chk">Tamanho de cada envio
@@ -99,7 +102,7 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
 
   <section class="card" id="ai">
     <h2>Assistente IA → relógio</h2>
-    <p class="note">Pergunte algo; a IA responde curto e a resposta vai para a linha de cima do relógio. Respostas longas não cabem (limitação do firmware).</p>
+    <p class="note">Pergunte algo; a IA responde curto e a resposta chega como mensagem no relógio (no formato escolhido em “Texto no relógio”; o v3 aceita textos maiores).</p>
     <label class="chk">Serviço
       <select id="aiprov" style="width:auto">
         <option value="anthropic">Anthropic (Claude)</option>
@@ -132,6 +135,49 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
       <select id="h3t" style="width:auto"><option value="4">Atividade / passos (0x04)</option><option value="7">Sono (0x07)</option><option value="3">Batimentos (0x03)</option><option value="1">SpO2 (0x01)</option><option value="2">Estresse (0x02)</option><option value="8">Exercícios (0x08)</option></select></label>
     <div class="row"><button id="h3go" class="ghost" disabled>Pedir histórico v3</button><button id="h3st" class="ghost" disabled>Parar v3</button></div>
     <p class="note" id="hmsg"></p>
+  </section>
+
+  <section class="card" id="wx">
+    <h2>Previsão do tempo</h2>
+    <p class="note">Busca a previsão no Open-Meteo (grátis, sem conta) e manda para o relógio no mesmo formato do VeryFit (v3, cmd 0x003A): agora, 24 horas, 7 dias, nascer e pôr do sol.</p>
+    <div class="row"><input type="text" id="wxcity" placeholder="Cidade (ex.: São Paulo)" autocomplete="off" style="flex:1"><button id="wxgeo" class="ghost">Usar minha localização</button></div>
+    <div class="row"><button id="wxget" class="ghost">Buscar previsão</button><button id="wxsend" disabled>Enviar ao relógio</button></div>
+    <p class="note" id="wxm"></p>
+  </section>
+
+  <section class="card" id="cfg">
+    <h2>Ajustes do relógio</h2>
+    <p class="note">Comandos de configuração do VeryFit (v2, 03 xx). Cada botão manda só aquele ajuste. Os valores atuais do relógio não são lidos: o que você escolher aqui substitui o que estava.</p>
+    <h3 class="sub">Hora</h3>
+    <div class="row"><button id="cftime" class="ghost" disabled>Acertar data, hora e fuso pelo iPhone</button></div>
+    <h3 class="sub">Levantar o pulso para acender a tela</h3>
+    <label class="chk"><input type="checkbox" id="cfuh" checked> Ligado</label>
+    <label class="chk">Das <input type="time" id="cfuh1" value="07:00" style="width:auto"> às <input type="time" id="cfuh2" value="23:00" style="width:auto"></label>
+    <div class="row"><button id="cfuhb" class="ghost" disabled>Salvar no relógio</button></div>
+    <h3 class="sub">Não perturbe</h3>
+    <label class="chk"><input type="checkbox" id="cfdnd"> Ligado</label>
+    <label class="chk">Das <input type="time" id="cfdnd1" value="22:00" style="width:auto"> às <input type="time" id="cfdnd2" value="07:00" style="width:auto"></label>
+    <div class="row"><button id="cfdndb" class="ghost" disabled>Salvar no relógio</button></div>
+    <h3 class="sub">Meta diária de passos</h3>
+    <label class="chk">Passos <input type="number" id="cfgoal" value="10000" min="1000" max="99999" step="500" style="width:120px"></label>
+    <label class="chk"><input type="checkbox" id="cfgoaln" checked> Avisar quando bater a meta</label>
+    <div class="row"><button id="cfgoalb" class="ghost" disabled>Salvar no relógio</button></div>
+    <h3 class="sub">Lembrete para se mexer</h3>
+    <label class="chk"><input type="checkbox" id="cfls"> Ligado</label>
+    <label class="chk">A cada <select id="cflsi" style="width:auto"><option>30</option><option selected>60</option><option>90</option><option>120</option></select> minutos</label>
+    <label class="chk">Das <input type="time" id="cfls1" value="09:00" style="width:auto"> às <input type="time" id="cfls2" value="18:00" style="width:auto"></label>
+    <div class="row" id="cflsd" style="gap:6px"></div>
+    <div class="row"><button id="cflsb" class="ghost" disabled>Salvar no relógio</button></div>
+    <h3 class="sub">Batimentos automáticos</h3>
+    <label class="chk">Modo <select id="cfhr" style="width:auto"><option value="136" selected>Automático</option><option value="153">Contínuo</option><option value="85">Desligado</option></select></label>
+    <label class="chk">Intervalo <select id="cfhri" style="width:auto"><option>5</option><option selected>10</option><option>30</option><option>60</option></select> min</label>
+    <div class="row"><button id="cfhrb" class="ghost" disabled>Salvar no relógio</button></div>
+    <h3 class="sub">SpO2 automático</h3>
+    <label class="chk"><input type="checkbox" id="cfsp"> Ligado (gasta mais bateria)</label>
+    <label class="chk">Intervalo <select id="cfspi" style="width:auto"><option>30</option><option selected>60</option><option>120</option></select> minutos</label>
+    <label class="chk">Avisar abaixo de <input type="number" id="cfspl" value="90" min="70" max="99" style="width:80px"> %</label>
+    <div class="row"><button id="cfspb" class="ghost" disabled>Salvar no relógio</button></div>
+    <p class="note" id="cfm"></p>
   </section>
 
   <section class="card">
@@ -262,7 +308,8 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
-  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs','wfq']) $(id).disabled=!on;
+  for(const id of ['hlive','htime','hsync','hstop','h3go','h3st','wfl','wfs','wfq','cftime','cfuhb','cfdndb','cfgoalb','cflsb','cfhrb','cfspb']) $(id).disabled=!on;
+  wxSync();
   txSync();
   if(typeof aiUpd==='function') aiUpd();}
 
@@ -386,7 +433,23 @@ async function sendLegacy(contact,text){
   const tot=chunks.length;
   for(let k=0;k<tot;k++) await wrRaw(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'texto '+(k+1)+'/'+tot);
 }
+// Mensagem v3 (VeryFit: V3MessageNotice, evt 5012 → cmd 0x000B), montada pela libVeryFitMulti.so:
+// [01][00][tem contato][tem telefone][tem texto][tipo][0x30][msgID u32][6 zeros] + para cada campo presente: [01][tamanho u32][UTF-8]
+// Limites do app: contato 32 bytes, telefone 32, texto 64/128/250 (depende do relógio).
+const utfCut=(s,n)=>{let o=[];for(const ch of s){const b=utf(ch);if(o.length+b.length>n) break;o.push(...b)}return o};
+async function sendV3Msg(contact,text,type){
+  const C=utfCut(contact.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064]/g,''),32),T=utfCut(text.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064]/g,''),+$('nmax').value);
+  const b=[0x01,0x00,C.length?1:0,0,T.length?1:0,type&255,0x30,0,0,0,0,0,0,0,0,0,0];
+  for(const f of [C,T]) if(f.length) b.push(0x01,...le(f.length,4),...f);
+  await wr(framed(0x000B,b),'mensagem v3 ('+T.length+' bytes de texto)');
+}
 async function sendText(){
+  if($('nfmt').value==='v3'){
+    $('nm').textContent='Enviando (v3)…';
+    try{await sendV3Msg($('ntit').value||'XS-1 Lab',$('ntxt').value||' ',Math.max(0,Math.min(255,parseInt($('ntype').value,10)||1)));$('nm').textContent='Enviado. Olhe o relógio! (a resposta do relógio aparece no log como cmd=0x000b)'}
+    catch(e){$('nm').textContent='Falhou: '+e.message}
+    return;
+  }
   if($('nfmt').value==='leg'){
     $('nm').textContent='Enviando (legado)…';
     try{await sendLegacy($('ntit').value||'Lab',$('ntxt').value||' ');$('nm').textContent='Enviado. Olhe o relógio!'}
@@ -529,7 +592,7 @@ async function askAI(){
     if(!txt) throw new Error('resposta vazia');
     $('aiout').textContent='Resposta: '+txt;
     sys('IA: '+txt);
-    await sendTitle(txt.slice(0,60));
+    if($('nfmt').value==='v3') await sendV3Msg('IA',txt,1); else await sendTitle(txt.slice(0,60));
   }catch(e){$('aiout').textContent='Erro: '+e.message; sys('IA erro: '+e.message);}
   aiUpd();
 }
@@ -544,6 +607,67 @@ async function sendTitle(text){
   for(let k=0;k<tot;k++) await wrRaw(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'IA '+(k+1)+'/'+tot);
 }
 $('bb').addEventListener('click',bind);
+/* ---- Ajustes (VeryFit 3.7.1: JSON → bytes pela libVeryFitMulti.so, decifrado no emulador) ---- */
+const hm=id=>{const [h,m]=($(id).value||'0:0').split(':').map(Number);return [h|0,m|0]};
+const ONOFF=b=>b?0xAA:0x55;
+const cfcmd=async(bytes,label)=>{try{await wr(new Uint8Array(bytes),label);$('cfm').textContent='Enviado: '+label+'. A resposta aparece no log.'}catch(e){$('cfm').textContent='Falhou: '+e.message}};
+// 03 01: ano u16, mês, dia, h, min, s, dia da semana (seg=0), 4 zeros, fuso u16 (horas; negativo vira 12+|fuso|)
+function timeCmd(){const d=new Date(),y=d.getFullYear();let tz=-d.getTimezoneOffset()/60;tz=Math.trunc(tz);if(tz<0) tz=Math.abs(tz-12);
+  return [0x03,0x01,y&255,y>>8,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds(),(d.getDay()+6)%7,0,0,0,0,tz&255,(tz>>8)&255]}
+$('cftime').addEventListener('click',()=>cfcmd(timeCmd(),'acertar data, hora e fuso'));
+// 03 28: liga, segundos acesa (5), tem horário (1), início h:m, fim h:m
+$('cfuhb').addEventListener('click',()=>cfcmd([0x03,0x28,ONOFF($('cfuh').checked),5,1,...hm('cfuh1'),...hm('cfuh2')],'levantar o pulso'));
+// 03 29: liga, início h:m, fim h:m, tem horário (2=sim), 0, sesta (desligada 12:00-14:00), dia todo (desl.), inteligente (desl.)
+$('cfdndb').addEventListener('click',()=>cfcmd([0x03,0x29,ONOFF($('cfdnd').checked),...hm('cfdnd1'),...hm('cfdnd2'),2,0,0x55,12,0,14,0,0x55,0x55],'não perturbe'));
+// 03 03: 0, meta u32, 0 0, meta de caminhada u16 (0), tipo 1, aviso, hora da meta u32 (0)
+$('cfgoalb').addEventListener('click',()=>{const g=Math.max(1000,Math.min(99999,+$('cfgoal').value|0));cfcmd([0x03,0x03,0,...le(g,4),0,0,0,0,1,ONOFF($('cfgoaln').checked),0,0,0,0],'meta de '+g+' passos')});
+// 03 20: início h:m, fim h:m, intervalo u16, repetição (bit0 = ligado, bits 1..7 = seg..dom), 0
+const LSD=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+$('cflsd').innerHTML=LSD.map((d,i)=>`<label class="chk" style="margin:0"><input type="checkbox" data-d="${i}" ${i<5?'checked':''}> ${d}</label>`).join('');
+$('cflsb').addEventListener('click',()=>{let r=$('cfls').checked?1:0;for(const c of $('cflsd').querySelectorAll('input')) if(c.checked) r|=1<<(+c.dataset.d+1);
+  cfcmd([0x03,0x20,...hm('cfls1'),...hm('cfls2'),...le(+$('cflsi').value,2),r,0],'lembrete para se mexer')});
+// 03 25: modo (0x88 auto, 0x99 contínuo, 0x55 desligado), tem horário, 00:00 a 23:59, intervalo (min)
+$('cfhrb').addEventListener('click',()=>cfcmd([0x03,0x25,+$('cfhr').value,1,0,0,23,59,+$('cfhri').value],'batimentos automáticos'));
+// 03 44: liga, 00:00 a 23:59, aviso de SpO2 baixo (liga, valor), notificar, intervalo (min)
+$('cfspb').addEventListener('click',()=>{const on=$('cfsp').checked,l=Math.max(70,Math.min(99,+$('cfspl').value|0));cfcmd([0x03,0x44,ONOFF(on),0,0,23,59,ONOFF(on),l,1,+$('cfspi').value],'SpO2 automático')});
+/* ---- Previsão do tempo (VeryFit WeatherInfoV3 versão 1 → cmd 0x003A, 201 bytes) ----
+ [0]=1 [1]mês [2]dia [3]h [4]min [5]s [6]dia da semana (dom=0) [7]tipo [8]temp [9]máx [10]mín (temperaturas +100)
+ [11..82] 24 horas × (tipo, temp+100, chance de chuva) [83]qualidade do ar u16 [85]chance de chuva u16 [87]umidade [88]UV
+ [89]força do vento (Beaufort) [90..93] nascer h,m pôr h,m [94..114] 7 dias × (tipo, máx+100, mín+100)
+ [115]vento km/h [116]pressão u32 (hPa×100) [125]tamanho do nome da cidade [126..200] nome (UTF-8) */
+let wxData=null;
+const wxType=(c,day)=>{const n=day===0;if(c===0) return n?11:1;if(c===1||c===2) return n?12:2;if(c===3) return 3;if(c===45||c===48) return 17;
+  if(c>=51&&c<=55) return 4;if(c===56||c===57||c===66||c===67) return 8;if(c===61||c===63) return 4;if(c===65) return 5;if(c>=71&&c<=77||c===85||c===86) return 7;
+  if(c===80||c===81) return 6;if(c===82) return 5;if(c>=95) return 5;return 0};
+const WXN={0:'?',1:'sol',2:'nuvens',3:'nublado',4:'chuva',5:'temporal',6:'pancadas',7:'neve',8:'chuva e neve',11:'céu limpo',12:'nuvens',17:'neblina'};
+const beaufort=k=>[1,6,12,20,29,39,50,62,75,89,103,118].findIndex(x=>k<x)<0?12:[1,6,12,20,29,39,50,62,75,89,103,118].findIndex(x=>k<x);
+function wxSync(){$('wxsend').disabled=!(dev&&dev.gatt.connected&&wxData)}
+async function wxFetch(lat,lon,name){$('wxm').textContent='Buscando previsão…';
+  const u='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day,surface_pressure,precipitation'+
+    '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto&forecast_days=8';
+  const r=await fetch(u);if(!r.ok) throw new Error('Open-Meteo HTTP '+r.status);const j=await r.json();j.city=name;wxData=j;
+  const c=j.current,d=j.daily;$('wxm').textContent=name+': agora '+Math.round(c.temperature_2m)+'°C, '+(WXN[wxType(c.weather_code,c.is_day)]||'')+', máx '+Math.round(d.temperature_2m_max[0])+'° / mín '+Math.round(d.temperature_2m_min[0])+'°. Toque em Enviar ao relógio.';wxSync()}
+$('wxget').addEventListener('click',async()=>{const q=$('wxcity').value.trim();if(!q){$('wxm').textContent='Digite uma cidade ou use a localização.';return}
+  try{localStorage.setItem('xs1city',q);const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name='+encodeURIComponent(q));const j=await r.json();
+    if(!j.results||!j.results.length) throw new Error('cidade não encontrada');const g=j.results[0];await wxFetch(g.latitude,g.longitude,g.name)}catch(e){$('wxm').textContent='Falhou: '+e.message}});
+$('wxgeo').addEventListener('click',()=>{if(!navigator.geolocation){$('wxm').textContent='Este navegador não dá a localização.';return}$('wxm').textContent='Pedindo localização…';
+  navigator.geolocation.getCurrentPosition(p=>wxFetch(p.coords.latitude.toFixed(3),p.coords.longitude.toFixed(3),$('wxcity').value.trim()||'Aqui').catch(e=>{$('wxm').textContent='Falhou: '+e.message}),e=>{$('wxm').textContent='Localização negada: '+e.message},{timeout:15000})});
+$('wxcity').value=localStorage.getItem('xs1city')||'';
+function wxBody(j){const b=new Array(201).fill(0),now=new Date(),c=j.current,d=j.daily,h=j.hourly,T=v=>Math.max(0,Math.min(255,Math.round(v)+100));
+  b[0]=1;b[1]=now.getMonth()+1;b[2]=now.getDate();b[3]=now.getHours();b[4]=now.getMinutes();b[5]=now.getSeconds();b[6]=now.getDay();
+  b[7]=wxType(c.weather_code,c.is_day);b[8]=T(c.temperature_2m);b[9]=T(Math.max(d.temperature_2m_max[0],c.temperature_2m));b[10]=T(Math.min(d.temperature_2m_min[0],c.temperature_2m));
+  // horas a partir da hora atual (os horários do Open-Meteo vêm no fuso da cidade)
+  const cur=c.time.slice(0,13);let i0=h.time.findIndex(t=>t.slice(0,13)===cur);if(i0<0) i0=0;
+  for(let k=0;k<24&&i0+k<h.time.length;k++){const i=i0+k;b[11+3*k]=wxType(h.weather_code[i],h.is_day[i]);b[12+3*k]=T(h.temperature_2m[i]);b[13+3*k]=Math.min(100,h.precipitation_probability[i]|0)}
+  const pp=d.precipitation_probability_max[0]|0;b[85]=pp;b[87]=Math.min(100,c.relative_humidity_2m|0);b[88]=Math.round(d.uv_index_max[0]||0);b[89]=beaufort(c.wind_speed_10m);
+  const sr=d.sunrise[0].slice(11,16).split(':'),ss=d.sunset[0].slice(11,16).split(':');b[90]=+sr[0];b[91]=+sr[1];b[92]=+ss[0];b[93]=+ss[1];
+  for(let k=0;k<7&&k+1<d.time.length;k++){b[94+3*k]=wxType(d.weather_code[k+1],1);b[95+3*k]=T(d.temperature_2m_max[k+1]);b[96+3*k]=T(d.temperature_2m_min[k+1])}
+  b[115]=Math.min(255,Math.round(c.wind_speed_10m));const pa=Math.round((c.surface_pressure||0)*100);b.splice(116,4,...le(pa,4));
+  const nm=utfCut(j.city||'',74);b[125]=nm.length;b.splice(126,nm.length,...nm);b.length=201;return b}
+$('wxsend').addEventListener('click',async()=>{if(!wxData) return;try{
+  await wr(new Uint8Array([0x03,0x2D,0xAA]),'liga a previsão do tempo');await new Promise(r=>setTimeout(r,300));
+  const b=wxBody(wxData);await wr(framed(0x003A,b),'previsão do tempo v3 ('+b.length+' bytes)');$('wxm').textContent='Enviado. Abra o tempo no relógio. A resposta aparece no log (cmd=0x003a).'}
+  catch(e){$('wxm').textContent='Falhou: '+e.message}});
 /* ---- Saúde (VeryFit 3.7.1: libVeryFitMulti.so) ---- */
 const hcmd=async(bytes,label)=>{try{await wr(new Uint8Array(bytes),label);$('hmsg').textContent='Enviado: '+label}catch(e){$('hmsg').textContent='Falhou: '+e.message;sys(label+' falhou: '+e.message)}};
 $('hlive').addEventListener('click',()=>hcmd([0x02,0xA0],'dados de hoje'));
