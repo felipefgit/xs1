@@ -111,6 +111,38 @@ Conferido: a soma dos pares bate com os totais do cabeçalho.
 
 **Batimentos (tipo 03)**: cabeçalho de 31 bytes (começa com a data, ano LE16/mês/dia); formato dos dados ainda não decifrado.
 
+## Mostradores (v3) — testado no relógio real
+
+| cmd_id | Função | Dados |
+|---|---|---|
+| `0x0006` | Listar mostradores instalados | nenhum |
+| `0x0007` | Info da tela | nenhum |
+| `0x0008` | Consultar / usar mostrador | `[operação][nome, 30 bytes com zeros]` |
+| `0x0032` | Configurar mostrador de foto (cores, posição) | ainda não decifrado |
+
+Operações do `0x0008` (`WatchPlateOperation`): **0 = consultar o ativo, 1 = usar, 2 = APAGAR**, 3 = preparar instalação
+(`[03][nome 30][tamanho uint32]`, usado antes de transferir um mostrador novo).
+Resposta: `[código de erro][operação][nome 30]`.
+
+No X-Watch Prisma: mostradores `7856cw1.iwf` … `7856cw8.iwf` (fábrica) e `custom1.iwf` (foto do VeryFit).
+Tela: 240 × 286 px, 16 bits de cor (`0x0007` → bytes 10–11 largura, 12–13 altura, 18 bits), plataforma "139".
+
+## Transferência de arquivo (data_tran.c) — em decifração
+
+Usada para instalar mostradores. Comando legado `D1` (20 bytes):
+
+| Pacote | Formato |
+|---|---|
+| `D1 01` início | `[D1][01][tipo][tamanho uint32 LE][compressão][nome, 12 bytes]` (versão longa se o MTU permitir nome maior) |
+| `D1 08` início (variante) | mesmo formato com key `08` |
+| `D1 02` | troca de MTU/PRN e aviso de conclusão ("wait ble reply cmd 0xd1 0x02") |
+| `D1 03` | 6 bytes (offset/continuação) |
+| `D1 05` | `[D1][05][valor]` (PRN) |
+
+O relógio confirma blocos com "notice packets" contendo offset e código de verificação
+(`cal_check_code_optimized`); códigos 0x18/0x19 = "relógio precisa organizar o espaço".
+Falta: onde vão os dados (provavelmente `0x0AF1`), o algoritmo do código de verificação e o formato `.iwf`.
+
 ## Observações do relógio real
 - `02 A0`: passos, calorias e distância conferem. O byte 18 veio `A0` em todas as leituras; não parece ser o batimento.
 - `03 01` funcionou; o dia da semana com segunda = 0 está certo. Ao corrigir uma data errada o relógio zera o contador do dia.

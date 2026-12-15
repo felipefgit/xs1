@@ -388,7 +388,7 @@ async function onIn(lb,u){
         if(cmd===0x0006){const ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
           $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
         if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, '+body[18]+' bits de cor');
-        if(cmd===0x0008) sys('  resposta do mostrador: operação '+body[0]+(body.length>31?', código '+body[31]:''));}
+        if(cmd===0x0008) sys('  resposta do mostrador: '+(body[0]===0?'OK':'erro '+body[0])+', operação '+body[1]);}
     }
     return;
   }
