@@ -341,3 +341,24 @@ Coluna 1 = número do evento que o Java usa; coluna 2 = `cmd key`; coluna 3 = no
 4. Bytes: switch grande na região 0x18667c–0x188a20, onde cada caso grava `cmd` em `[sp+0x110]` e `key` em `[sp+0x111]`
    antes de `protocol_write_set_head`.
 5. Layout das respostas: funções do `jni_json_set_init` que convertem a struct em JSON (`totalStep`, `heartRate`…).
+
+## Arquivo de mostrador `.iwf` (confirmado)
+
+Gerado por `mkWatchFace::makeIwfFile` (`make_iwf_file(pasta, saída, formato, compressão, tile_w, tile_h)`) em `libVeryFitMulti.so`. O VeryFit chama com os dados da resposta "info da tela" (`0x0007`).
+
+**Resposta `0x0007` (versão sem byte de versão):** `[família 10 bytes "139"][largura LE16 @10][altura LE16 @12][formato u8 @14][sizex100 LE16 @15][blockSize LE16 @17]`. No X-Watch Prisma: 240 × 286, formato **0x85 (133)**, sizex100 0, bloco 4096.
+
+**Molde do mostrador de foto:** baixado pelo VeryFit de `life-content.idoocloud.com/otaFace/<uuid>.zip` (pasta `custom1/` com `app.json`, `iwf.json`, imagens e um `custom1.zip` interno com os recursos). O `.iwf` é montado a partir do `custom1.zip` interno.
+
+**Formato:**
+- Cabeçalho: `69 77 66 00` ("iwf\0"), versão LE16 = 1, quantidade N LE16.
+- N entradas de 40 bytes: nome (32 bytes, zeros no fim), offset LE32 (absoluto no arquivo), tamanho LE32.
+- Dados na mesma ordem. Os JSON (`iwf.json`, `font.json`) entram como texto.
+- Imagens viram blocos `RAW`: `52 41 57 00`, largura LE16, altura LE16, formato u8, 7 bytes zero, pixels.
+  - Formato 0x85: RGB565 **big-endian**, linhas de cima para baixo (o BMP é de baixo para cima). Convertido do BMP de 16 bits (RGB555, verde estendido `g6 = g5<<1 | g5>>4`) ou de 24 bits (`R>>3, G>>2, B>>3`).
+  - Fontes de 4 bits saem como formato 0x66; o PNG com alfa (`red_point`) sai como 0x85 0x66 com tamanho.
+- O `custom1` tem 36 recursos e 228.119 bytes. Para trocar a foto basta substituir `bg.bmp` (240 × 286) e `preview.bmp` (174 × 196) e recalcular os offsets.
+
+**Validação:** o `.iwf` de referência (`mostrador/custom1-base.iwf`) foi gerado executando o próprio código ARM do VeryFit num emulador (Unicorn) com o molde original, formato 0x85, compressão 0, tabela de funções zerada. O montador em JavaScript da página reproduz esse arquivo byte a byte (exceto a prévia, que é recortada da foto).
+
+**Ainda falta:** a transferência para o relógio (`D1`, ver acima) e saber se o relógio exige compressão (`compression_method` vem da tabela de funções; com 0 o arquivo vai sem compressão).
