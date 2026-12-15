@@ -303,6 +303,19 @@ async function wr(bytes,label){
   }
 }
 let v3buf=null, v3need=0;
+// Resposta do histórico v3 (cmd 0x0004): [op][tipo][flag][início LE16][?LE16][cabeçalho LE16][dados LE32][?] + cabeçalho + dados
+const V3T={1:'SpO2',2:'Estresse',3:'Batimentos',4:'Atividade',7:'Sono',8:'Exercícios'};
+function v3health(b){
+  const t=b[1], head=b[7]|(b[8]<<8), size=(b[9]|(b[10]<<8)|(b[11]<<16)|(b[12]<<24))>>>0, h=b.slice(14,14+head), d=b.slice(14+head,14+head+size);
+  sys('  histórico '+(V3T[t]||'tipo 0x'+hx([t]))+': cabeçalho '+head+' bytes, dados '+size+' bytes'+(size?'':' (nada guardado)'));
+  if(t!==7||h.length<30) return;
+  const dt=o=>String(h[o+3]).padStart(2,'0')+'/'+String(h[o+2]).padStart(2,'0')+'/'+(h[o]|(h[o+1]<<8))+' '+String(h[o+4]).padStart(2,'0')+':'+String(h[o+5]).padStart(2,'0');
+  const w=o=>h[o]|(h[o+1]<<8), fm=n=>Math.floor(n/60)+'h'+String(n%60).padStart(2,'0');
+  sys('  😴 Sono: '+dt(2)+' → '+dt(8)+' | total '+fm(w(14))+' | acordado '+w(16)+' min, leve '+w(18)+' min, profundo '+w(20)+' min, REM '+w(22)+' min');
+  const F={1:'acordado',2:'leve',3:'REM',4:'profundo'}, seq=[];
+  for(let i=0;i+1<d.length;i+=2) seq.push((F[d[i]]||'?'+d[i])+' '+d[i+1]+'m');
+  if(seq.length) sys('  fases: '+seq.join(' · '));
+}
 let notifId=1, registered=false, binding=false;
 async function wrRaw(bytes,label){ // escreve 1 pacote cru no 0x0AF6, sem refatiar
   const c=ch.af6; if(!c) throw new Error('0x0AF6 indisponível');
@@ -352,14 +365,16 @@ async function bind(){binding=true;$('bm2').textContent='Pedindo vínculo…';
 async function onIn(lb,u){
   if(lb!=='AF7'||u.length<2) return;
   if(u[0]===0x33){ // quadro v3: 33 + [DA AD DA AD][ver][len LE16][cmd LE16][seq LE16][dados][crc16], em vários pacotes
-    if(u.length>=12&&u[1]===0xDA&&u[2]===0xAD){v3buf=Array.from(u.slice(1));v3need=(u[6]|(u[7]<<8))+2;}
+    if(u.length>=12&&u[1]===0xDA&&u[2]===0xAD){v3buf=Array.from(u.slice(1));v3need=u[6]|(u[7]<<8);}
     else if(v3buf) v3buf.push(...u.slice(1));
     else return;
     if(v3buf.length>=v3need){
-      const m=v3buf.slice(0,v3need); v3buf=null;
-      const cmd=m[7]|(m[8]<<8), seq=m[9]|(m[10]<<8), body=m.slice(11,m.length-2);
-      const ok=((m[m.length-2]|(m[m.length-1]<<8))===crc16(m.slice(0,m.length-2)));
-      sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+(ok?' (CRC ok)':' (CRC não confere)')+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
+      // o relógio manda exatamente "tamanho" bytes; o CRC (2 bytes) às vezes nem vem
+      const m=v3buf.slice(0,v3need), crc=v3buf.length>=v3need+2?(v3buf[v3need]|(v3buf[v3need+1]<<8)):null; v3buf=null;
+      const cmd=m[7]|(m[8]<<8), seq=m[9]|(m[10]<<8), body=m.slice(11);
+      const ck=crc===null?'':(crc===crc16(m)?' (CRC ok)':' (CRC não confere)');
+      sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+ck+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
+      if(cmd===0x0004&&body.length>=13) v3health(body);
     }
     return;
   }

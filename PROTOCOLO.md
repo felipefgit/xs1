@@ -82,6 +82,35 @@ As respostas com os dados devem vir com `cmd_id = 0x0005` (log do app: "repeated
 | `18` | SpO2 contínuo |
 | `19` | HRV contínuo |
 
+### Resposta (confirmada no relógio real)
+O relógio responde no **mesmo cmd `0x0004`** (não em `0x0005`) e manda exatamente "tamanho" bytes; o CRC
+pode não vir. Corpo da resposta:
+
+| bytes | campo |
+|---|---|
+| 0 | operação |
+| 1 | tipo |
+| 3–4 | posição inicial |
+| 7–8 | tamanho do cabeçalho do tipo |
+| 9–12 | tamanho dos dados (0 = nada guardado) |
+| 13 | ? |
+| 14… | cabeçalho do tipo, depois os dados |
+
+**Sono (tipo 07)**, cabeçalho de 40 bytes (offsets a partir do byte 14):
+
+| bytes | campo |
+|---|---|
+| 2–7 | início: ano LE16, mês, dia, hora, minuto |
+| 8–13 | fim: mesmo formato |
+| 14–15 | total em minutos |
+| 16–17 / 18–19 / 20–21 / 22–23 | minutos acordado / leve / profundo / REM |
+| 28 | quantidade de pares de fase |
+
+Dados do sono: pares `[fase][minutos]`, fase 1 = acordado, 2 = leve, 3 = REM, 4 = profundo.
+Conferido: a soma dos pares bate com os totais do cabeçalho.
+
+**Batimentos (tipo 03)**: cabeçalho de 31 bytes (começa com a data, ano LE16/mês/dia); formato dos dados ainda não decifrado.
+
 ## Observações do relógio real
 - `02 A0`: passos, calorias e distância conferem. O byte 18 veio `A0` em todas as leituras; não parece ser o batimento.
 - `03 01` funcionou; o dia da semana com segunda = 0 está certo. Ao corrigir uma data errada o relógio zera o contador do dia.
