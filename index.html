@@ -143,19 +143,21 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
 
   <section class="card">
     <h2>Foto no mostrador (montar .iwf)</h2>
-    <p class="note">Monta o arquivo do mostrador de foto <b>custom1</b> com a sua imagem (240 × 286, RGB565), no mesmo formato que o VeryFit gera. Por enquanto só monta e mostra; o envio ao relógio vem depois.</p>
+    <p class="note">Monta o arquivo do mostrador de foto com a sua imagem (240 × 286, RGB565), no mesmo formato que o VeryFit gera. Cada nome é um mostrador separado no relógio: use custom1, custom2… para guardar várias fotos.</p>
+    <label class="chk">Nome no relógio
+      <select id="iwfn" style="width:auto"><option value="custom1">custom1</option><option value="custom2">custom2</option><option value="custom3">custom3</option><option value="custom4">custom4</option><option value="custom5">custom5</option><option value="custom6">custom6</option></select></label>
     <input type="file" id="iwff" accept="image/*">
     <div class="row" style="align-items:flex-start"><canvas id="iwfc" width="240" height="286" style="border-radius:28px;background:#000;max-width:60%"></canvas><canvas id="iwfp" width="174" height="196" style="border-radius:20px;background:#000;max-width:35%"></canvas></div>
     <label class="chk"><input type="checkbox" id="iwfg" checked> Mostrar onde ficam hora e data</label>
-    <div class="row"><button id="iwfb" class="ghost" disabled>Montar .iwf</button><a id="iwfd" class="note" style="display:none" download="custom1.iwf">Baixar custom1.iwf</a></div>
+    <div class="row"><button id="iwfb" class="ghost" disabled>Montar .iwf</button><a id="iwfd" class="note" style="display:none" download="custom1.iwf">Baixar .iwf</a></div>
     <p class="note" id="iwfm"></p>
     <h3 style="margin:14px 0 4px;font-size:15px">Enviar ao relógio</h3>
-    <p class="warn">Substitui o mostrador <b>custom1</b> do relógio pela sua foto. Deixe o relógio perto e a tela do iPhone ligada até terminar. Se der erro no meio, o relógio descarta o arquivo e continua com o mostrador antigo.</p>
+    <p class="warn">Envia a foto com o nome escolhido acima. Se já existir um mostrador com esse nome, ele é substituído; com um nome novo, o relógio guarda mais um (se tiver espaço: veja “Espaços livres” ao listar). Deixe o relógio perto e a tela do iPhone ligada até terminar. Se der erro no meio, o relógio descarta o arquivo e continua com o mostrador antigo.</p>
     <label class="chk">Tamanho de cada pacote
       <select id="txp" style="width:auto"><option value="180">180 bytes (rápido, nome completo)</option><option value="20">20 bytes (lento, mais compatível)</option></select></label>
     <label class="chk"><input type="checkbox" id="txo"> Avisar o tamanho original antes (D1 08), só se o envio normal for recusado</label>
-    <label class="chk"><input type="checkbox" id="txa"> Entendo que isso substitui o mostrador custom1</label>
-    <div class="row"><button id="txs" disabled>Enviar custom1</button><button id="txx" class="ghost" disabled>Cancelar</button></div>
+    <label class="chk"><input type="checkbox" id="txa"> Entendo que um mostrador com o mesmo nome é substituído</label>
+    <div class="row"><button id="txs" disabled>Enviar ao relógio</button><button id="txx" class="ghost" disabled>Cancelar</button></div>
     <progress id="txbar" max="100" value="0" style="width:100%;display:none"></progress>
     <p class="note" id="txm"></p>
   </section>
@@ -406,7 +408,11 @@ async function onIn(lb,u){
       sys('  quadro v3 cmd=0x'+cmd.toString(16).padStart(4,'0')+' seq='+seq+' '+body.length+' bytes'+ck+': '+hx(body.slice(0,64))+(body.length>64?' …':''));
       if(cmd===0x0004&&body.length>=13) v3health(body);
       if(cmd===0x0006||cmd===0x0007||cmd===0x0008){const t=body.map(c=>c>31&&c<127?String.fromCharCode(c):'·').join('');sys('  texto: '+t);
-        if(cmd===0x0006){const ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
+        if(cmd===0x0006){let ns=[];
+          if(body.length>=7){const n=body[1]|(body[2]<<8),av=body[3]|(body[4]<<8),mx=body[5]|(body[6]<<8);
+            for(let i=0;i<n&&7+30*i<body.length;i++){let x='';for(let k=7+30*i;k<7+30*i+30&&k<body.length&&body[k];k++) x+=String.fromCharCode(body[k]);if(x) ns.push(x)}
+            wfInfo={n,av,mx,ns};$('wfm').textContent=n+' mostradores no relógio · espaços livres: '+av+' · tamanho máximo: '+mx;sys('  lista: '+n+' mostradores, livres '+av+', máximo '+mx);iwfNameSync()}
+          if(!ns.length) ns=t.match(/[A-Za-z0-9_\-]+\.iwf/g)||[];
           $('wfn').innerHTML=ns.length?ns.map(n=>`<button class="ghost" data-wf="${esc(n)}" style="min-height:36px;font-size:14px;padding:0 10px">${esc(n.replace('.iwf',''))}</button>`).join(''):'<span class="note">Nenhum nome encontrado.</span>';}
         if(cmd===0x0007&&body.length>=19) sys('  tela: '+(body[10]|(body[11]<<8))+' × '+(body[12]|(body[13]<<8))+' px, formato 0x'+hx([body[14]])+', bloco '+(body[17]|(body[18]<<8))+' bytes');
         if(cmd===0x0008) sys('  resposta do mostrador: '+(body[0]===0?'OK':'erro '+body[0])+', operação '+body[1]);}
@@ -540,7 +546,13 @@ $('wfn').addEventListener('click',e=>{const n=e.target.dataset.wf;if(n) wf8(1,n)
 // Mostrador de foto: monta custom1.iwf (formato de mkWatchFace::makeIwfFile, libVeryFitMulti.so).
 // Arquivo: "iwf\0" + u16 versão 1 + u16 N; N entradas de 40 bytes [nome 32][offset u32][tamanho u32]; depois os dados.
 // Imagem: "RAW\0" + u16 largura + u16 altura + u8 formato (0x85) + 7 zeros + pixels RGB565 big-endian, de cima para baixo.
-let iwfImg=null,iwfBase=null;
+let iwfImg=null,iwfBase=null,wfInfo=null;
+const iwfName=()=>$('iwfn').value;
+function iwfNameSync(){const nm=iwfName();
+  if(wfInfo){for(const o of $('iwfn').options){const has=wfInfo.ns.some(x=>x.replace(/\.iwf$/,'')===o.value);o.textContent=o.value+(has?' (já existe, substitui)':' (novo)')}}
+  const ex=wfInfo&&wfInfo.ns.some(x=>x.replace(/\.iwf$/,'')===nm);
+  $('txs').textContent='Enviar '+nm+(wfInfo?(ex?' (substitui)':' (novo)'):'');
+  if(window.iwfOut&&window.iwfOutName!==nm){window.iwfOut=null;$('iwfd').style.display='none';$('iwfm').textContent='Nome trocado: toque em Montar .iwf de novo.';if(typeof txSync==='function') txSync()}}
 const iwfRaw=(ctx,w,h)=>{const px=ctx.getImageData(0,0,w,h).data,o=new Uint8Array(16+w*h*2);o.set([0x52,0x41,0x57,0,w&255,w>>8,h&255,h>>8,0x85]);
   for(let i=0,j=16;i<w*h;i++,j+=2){const r=px[4*i],g=px[4*i+1],b=px[4*i+2],v=((r>>3)<<11)|((g>>2)<<5)|(b>>3);o[j]=v>>8;o[j+1]=v&255}return o};
 const iwfParse=buf=>{const d=new DataView(buf),n=d.getUint16(6,true),e=[];
@@ -559,13 +571,16 @@ $('iwff').addEventListener('change',e=>{const f=e.target.files[0];if(!f) return;
   im.onload=()=>{iwfImg=im;iwfDraw();$('iwfb').disabled=false;$('iwfm').textContent='Foto carregada ('+im.width+' × '+im.height+'). Ela é cortada no centro para 240 × 286.'};
   im.onerror=()=>{$('iwfm').textContent='Não consegui abrir essa imagem.'};im.src=u});
 $('iwfg').addEventListener('change',iwfDraw);
+$('iwfn').addEventListener('change',iwfNameSync);
 $('iwfb').addEventListener('click',async()=>{try{
   if(!iwfBase){$('iwfm').textContent='Baixando o molde…';const r=await fetch('mostrador/custom1-base.iwf');if(!r.ok) throw new Error('molde HTTP '+r.status);iwfBase=await r.arrayBuffer()}
   const c=document.createElement('canvas');c.width=240;c.height=286;const cx=c.getContext('2d');iwfCover(cx,iwfImg,240,286);
   const p=document.createElement('canvas');p.width=174;p.height=196;const px=p.getContext('2d');iwfCover(px,iwfImg,174,196);
-  const ents=iwfParse(iwfBase),out=iwfBuild(ents,{'bg.bmp':iwfRaw(cx,240,286),'preview.bmp':iwfRaw(px,174,196)});
-  window.iwfOut=out;const a=$('iwfd');if(a.href) URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));a.style.display='';
-  $('iwfm').textContent='custom1.iwf montado: '+out.length+' bytes, '+ents.length+' recursos (fundo e prévia trocados pela sua foto).';sys('mostrador montado: custom1.iwf, '+out.length+' bytes');txSync()
+  const nm=iwfName(),ents=iwfParse(iwfBase),js=ents.find(e=>e.nm==='iwf.json');
+  const jtxt=new TextDecoder().decode(js.data).replace(/("(?:name|description)"\s*:\s*")custom1"/g,'$1'+nm+'"');
+  const out=iwfBuild(ents,{'bg.bmp':iwfRaw(cx,240,286),'preview.bmp':iwfRaw(px,174,196),'iwf.json':utf(jtxt)});
+  window.iwfOut=out;window.iwfOutName=nm;const a=$('iwfd');a.download=nm+'.iwf';if(a.href) URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));a.style.display='';
+  $('iwfm').textContent=nm+'.iwf montado: '+out.length+' bytes, '+ents.length+' recursos (fundo e prévia trocados pela sua foto).';sys('mostrador montado: '+nm+'.iwf, '+out.length+' bytes');iwfNameSync();txSync()
 }catch(e){$('iwfm').textContent='Falhou: '+e.message}});
 // FastLZ level 2 compressor (port of fastlz.c, Ariya Hidayat, MIT license)
 function flz2(src){
@@ -634,9 +649,9 @@ async function txW(b){const c=ch.af6;if(!c) throw new Error('0x0AF6 indisponíve
 async function txCmd(b,label,ms){const p=txReply(ms||10000,label);await txW(b);add('out','AF6',hx(b)+'  ← '+label,'');let u=await p;
   while(u[1]!==b[1]&&u[1]!==0xFF){sys('  (ignorado '+hx(u)+')');u=await txReply(ms||10000,label)}sys('  resposta '+hx(u));return u}
 async function txSend(iwf){
-  const P=+$('txp').value,lz=lzFile(iwf,4096),name='custom1.iwf.lz',nm=utf(name),PRN=10,DATA=P-3;
+  const base=window.iwfOutName||'custom1',P=+$('txp').value,lz=lzFile(iwf,4096),name=base+'.iwf.lz',nm=utf(name),PRN=10,DATA=P-3;
   let sum=0;for(const x of lz) sum=(sum+x)>>>0;
-  sys('envio: custom1.iwf '+iwf.length+' bytes → comprimido '+lz.length+' bytes, soma 0x'+sum.toString(16).toUpperCase()+', pacotes de '+P+' bytes');
+  sys('envio: '+base+'.iwf '+iwf.length+' bytes → comprimido '+lz.length+' bytes, soma 0x'+sum.toString(16).toUpperCase()+', pacotes de '+P+' bytes');
   const nameField=8+nm.length<=P?nm:Array.from({length:12},(_,i)=>nm[i]||0);
   if($('txo').checked){const u=await txCmd(new Uint8Array([0xD1,0x08,0xFF,...le(iwf.length,4),0x02,...nameField]),'tamanho original',10000);
     if(u[1]!==0x08||u[2]!==0) throw new Error('D1 08 recusado (código '+u[2]+')')}
@@ -670,8 +685,9 @@ async function txSend(iwf){
   return Math.round((Date.now()-t0)/1000);
 }
 $('txs').addEventListener('click',async()=>{if(txBusy||!window.iwfOut) return;txBusy=true;txStop=false;txSync();$('txm').textContent='Começando…';
-  try{const s=await txSend(window.iwfOut);$('txbar').value=100;$('txm').textContent='Pronto! Arquivo aceito pelo relógio em '+s+' s. Ativando o custom1…';sys('envio concluído');
-    try{await wf8(1,'custom1.iwf');$('txm').textContent='Pronto! Enviado em '+s+' s e custom1 ativado. Se não aparecer, toque em custom1 na lista de mostradores.'}catch(e){}
+  const nm=window.iwfOutName||'custom1';
+  try{const s=await txSend(window.iwfOut);$('txbar').value=100;$('txm').textContent='Pronto! Arquivo aceito pelo relógio em '+s+' s. Ativando o '+nm+'…';sys('envio concluído');
+    try{await wf8(1,nm+'.iwf');$('txm').textContent='Pronto! Enviado em '+s+' s e '+nm+' ativado. Se não aparecer, toque em '+nm+' na lista de mostradores.'}catch(e){}
   }catch(e){$('txm').textContent='Falhou: '+e.message;sys('envio falhou: '+e.message)}
   finally{txBusy=false;txWait=null;txSync()}});
 $('txx').addEventListener('click',()=>{txStop=true;if(txWait){const w=txWait;txWait=null;w(new Uint8Array([0xD1,0xFF,0xFF]))}$('txm').textContent='Cancelando…'});

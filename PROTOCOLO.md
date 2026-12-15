@@ -363,3 +363,9 @@ Gerado por `mkWatchFace::makeIwfFile` (`make_iwf_file(pasta, saída, formato, co
 **Validação:** o `.iwf` de referência (`mostrador/custom1-base.iwf`) foi gerado executando o próprio código ARM do VeryFit num emulador (Unicorn) com o molde original, formato 0x85, compressão 0, tabela de funções zerada. O montador em JavaScript da página reproduz esse arquivo byte a byte (exceto a prévia, que é recortada da foto).
 
 **Envio:** ver "Transferência de arquivo". O `.iwf` vai comprimido (`.iwf.lz`).
+
+### Resposta da lista de mostradores (v3 0x0006)
+
+`[versão u8][quantidade u16 LE][espaços livres u16 LE][tamanho máximo u16 LE]` e depois `quantidade` nomes de 30 bytes (ASCII com zeros no fim, ex. `custom1.iwf`). Campos do JSON do VeryFit: version, availableCount, fileMaxSize, item[].fileName (`jni_watch_face_init`, 0x14a1e8).
+
+Vários mostradores de foto: a página troca `"name"`/`"description"` do `iwf.json` e envia `customN.iwf.lz`. Isso não foi confirmado no relógio: se o firmware só aceitar `custom1`, o início do envio é recusado.
