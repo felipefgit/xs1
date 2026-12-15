@@ -631,7 +631,8 @@ $('txa').addEventListener('change',txSync);
 const txReply=(ms,what)=>new Promise((res,rej)=>{const t=setTimeout(()=>{if(txWait===f){txWait=null;rej(new Error('o relógio não respondeu ('+what+')'))}},ms);const f=u=>{clearTimeout(t);res(u)};txWait=f});
 async function txW(b){const c=ch.af6;if(!c) throw new Error('0x0AF6 indisponível');if(txStop) throw new Error('cancelado');
   if(c.writeValueWithoutResponse) await c.writeValueWithoutResponse(b); else if(c.writeValueWithResponse) await c.writeValueWithResponse(b); else await c.writeValue(b)}
-async function txCmd(b,label,ms){const p=txReply(ms||10000,label);await txW(b);add('out','AF6',hx(b)+'  ← '+label,'');const u=await p;sys('  resposta '+hx(u));return u}
+async function txCmd(b,label,ms){const p=txReply(ms||10000,label);await txW(b);add('out','AF6',hx(b)+'  ← '+label,'');let u=await p;
+  while(u[1]!==b[1]&&u[1]!==0xFF){sys('  (ignorado '+hx(u)+')');u=await txReply(ms||10000,label)}sys('  resposta '+hx(u));return u}
 async function txSend(iwf){
   const P=+$('txp').value,lz=lzFile(iwf,4096),name='custom1.iwf.lz',nm=utf(name),PRN=10,DATA=P-3;
   let sum=0;for(const x of lz) sum=(sum+x)>>>0;
@@ -650,9 +651,11 @@ async function txSend(iwf){
   if(u5[1]!==0x05||u5[2]!==0) throw new Error('PRN recusado (código '+u5[2]+')');
   let off=0,ck=0,lastLog=0;const t0=Date.now();$('txbar').style.display='';
   while(off<lz.length){
-    const p=txReply(20000,'aviso de recebimento');let o=off,s=ck;
-    for(let k=0;k<PRN&&o<lz.length;k++){const n=Math.min(DATA,lz.length-o),b=new Uint8Array(3+n);b[0]=0xD1;b[1]=0x02;b.set(lz.subarray(o,o+n),3);
+    // o relógio só manda o aviso depois de PRN pacotes; a última janela incompleta não tem aviso (vai direto para o D1 03)
+    const np=Math.min(PRN,Math.ceil((lz.length-off)/DATA)),p=np===PRN?txReply(20000,'aviso de recebimento'):null;let o=off,s=ck;
+    for(let k=0;k<np;k++){const n=Math.min(DATA,lz.length-o),b=new Uint8Array(3+n);b[0]=0xD1;b[1]=0x02;b.set(lz.subarray(o,o+n),3);
       for(let i=0;i<n;i++) s=(s+lz[o+i])>>>0;await txW(b);o+=n}
+    if(!p){off=o;ck=s;$('txbar').value=100;sys('  enviado '+off+' de '+lz.length+' bytes (última janela, sem aviso)');break}
     const u=await p;
     if(u[1]!==0x02) throw new Error('resposta inesperada no meio do envio: '+hx(u));
     if(u[2]!==0) throw new Error('o relógio acusou erro '+u[2]+' no recebimento');
