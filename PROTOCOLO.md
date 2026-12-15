@@ -371,3 +371,8 @@ Gerado por `mkWatchFace::makeIwfFile` (`make_iwf_file(pasta, saída, formato, co
 Vários mostradores de foto: a página troca `"name"`/`"description"` do `iwf.json` e envia `customN.iwf.lz`. Confirmado no relógio: `custom2.iwf.lz` foi aceito e ativado. A resposta 0x0008 com erro 5 = nome não encontrado.
 
 Apagar: `0x0008` operação 2 com o nome. Resposta `[erro][operação][nome]` (0 = OK, 5 = não encontrado). A página só deixa apagar depois de saber qual está ativo e nunca apaga o ativo.
+
+### Estilo da hora (mostrador de foto)
+
+Igual ao VeryFit (`ActionsPhotoDial.replaceTempCwdConfig`): troca `x`/`y` dos itens `time`, `day` e `week` do `iwf.json` pelas posições do `app.json` do molde (tipos 1, 3, 7, 9 = cantos) e põe `fgcolor` = `0xFF` + RRGGBB. Paleta do VeryFit: BFA8FF FF3333 826F60 FF8542 5CA4AC 7DC498 4694FF 4C68BE 718B83 B4C21D CC8A89 FFD508 FDF19F FFE0BF C4DAE9 F2F2F2.
+Números e dias da semana são imagens `RAW` formato `0x66`: 4 bits de opacidade por pixel, 2 pixels por byte (nibble alto = pixel da esquerda), linhas de (w+1)/2 bytes; o relógio pinta com o `fgcolor`. A página pode redesenhar `num_0..10` (28×44 e 20×44 para os dois-pontos), `num_date_0..9` (16×26) e `week_en_*` (62×26) com outra fonte, mantendo os tamanhos.
