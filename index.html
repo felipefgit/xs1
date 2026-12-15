@@ -118,6 +118,16 @@ input[type=text],select{width:100%;padding:0 12px;border:1px solid var(--line);b
     <div class="row" id="qs"></div>
   </section>
 
+  <section class="card" id="hl">
+    <h2>Saúde (comandos tirados do VeryFit 3.7.1)</h2>
+    <p class="note">Comandos extraídos da biblioteca nativa do app oficial. Só leitura, exceto "Acertar hora".</p>
+    <div class="row"><button id="hlive" disabled>Dados de hoje</button><button id="htime" class="ghost" disabled>Acertar hora</button></div>
+    <div class="kv" id="hkv"><b>Passos</b><span>—</span><b>Calorias</b><span>—</span><b>Distância</b><span>—</span><b>Tempo ativo</b><span>—</span><b>Batimento</b><span>—</span></div>
+    <p class="note">Histórico (experimental): pede ao relógio o resumo do que tem guardado. As respostas saem no log, para estudarmos o formato.</p>
+    <div class="row"><button id="hsync" class="ghost" disabled>Iniciar histórico</button><button id="hstop" class="ghost" disabled>Parar</button></div>
+    <p class="note" id="hmsg"></p>
+  </section>
+
   <section class="card">
     <h2>4. Vincular (bind)</h2>
     <p class="warn">Faz o relógio aceitar este navegador como "celular dono". Pode desvincular o app VeryFit, que depois precisa ser pareado de novo. Só use se o texto não aparecer sem isso.</p>
@@ -203,6 +213,7 @@ function status(on,txt){$('dot').className=on?'on':'';$('stt').textContent=txt;
   $('bd').disabled=!on;$('br').disabled=!on;$('bc').disabled=on;upd();}
 function upd(){const on=!!(dev&&dev.gatt.connected);$('bs').disabled=!(on&&$('arm').checked);$('bn').disabled=!on;$('bb').disabled=!(on&&$('barm').checked);
   for(const b of document.querySelectorAll('#qs button')) b.disabled=!on;
+  for(const id of ['hlive','htime','hsync','hstop']) $(id).disabled=!on;
   if(typeof aiUpd==='function') aiUpd();}
 
 function tally(src,dv){
@@ -347,6 +358,15 @@ async function onIn(lb,u){
     const p=u.slice(2), fr=((p[5]>>7)&1)===1;
     sys('  Recursos: protocolo de quadros (notificações) = '+(fr?'SIM':'NÃO'));
   }
+  if(u[0]===0x02&&u[1]===0xA0&&u.length>=19){ // GET_LIVE_DATA: passos,cal,dist,tempo (uint32 LE) + bpm
+    const u32=o=>(u[o]|(u[o+1]<<8)|(u[o+2]<<16)|(u[o+3]<<24))>>>0, kv=$('hkv').children;
+    const st=u32(2),cal=u32(6),dist=u32(10),act=u32(14),hr=u[18];
+    kv[1].textContent=st.toLocaleString('pt-BR');kv[3].textContent=cal+' kcal';
+    kv[5].textContent=dist>=1000?(dist/1000).toFixed(2).replace('.',',')+' km':dist+' m';
+    kv[7].textContent=Math.floor(act/60)+' min ('+act+' s)';kv[9].textContent=hr?hr+' bpm':'—';
+    sys('  Hoje: '+st+' passos, '+cal+' kcal, '+dist+' m, ativo '+act+' s, '+hr+' bpm');
+  }
+  if(u[0]===0x08) sys('  histórico: resposta 08 '+hx([u[1]])+(u[1]===0x01&&u.length>=6?' — dias guardados (bytes 2-5): '+[u[2],u[3],u[4],u[5]].join(', '):''));
   if(u[0]===0x02&&u[1]===0x01&&u.length>3) sys('  ID do aparelho: 0x'+((u[3]<<8)|u[2]).toString(16).toUpperCase());
   if(u[0]===0x04&&u[1]===0x01&&u[2]!==0){binding=false;$('bm2').textContent='Recusado (código '+hx([u[2]])+'). Provavelmente já vinculado ao VeryFit.';return;}
   if(u[0]===0x04&&binding){
@@ -436,6 +456,13 @@ async function sendTitle(text){
   for(let k=0;k<tot;k++) await wrRaw(new Uint8Array([0x05,0x03,tot,k+1,...chunks[k]]),'IA '+(k+1)+'/'+tot);
 }
 $('bb').addEventListener('click',bind);
+/* ---- Saúde (VeryFit 3.7.1: libVeryFitMulti.so) ---- */
+const hcmd=async(bytes,label)=>{try{await wr(new Uint8Array(bytes),label);$('hmsg').textContent='Enviado: '+label}catch(e){$('hmsg').textContent='Falhou: '+e.message;sys(label+' falhou: '+e.message)}};
+$('hlive').addEventListener('click',()=>hcmd([0x02,0xA0],'dados de hoje'));
+$('htime').addEventListener('click',()=>{const d=new Date(),y=d.getFullYear();
+  hcmd([0x03,0x01,y&255,y>>8,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds(),(d.getDay()+6)%7],'acertar hora')});
+$('hsync').addEventListener('click',()=>hcmd([0x08,0x01,0x01,0x00],'iniciar histórico'));
+$('hstop').addEventListener('click',()=>hcmd([0x08,0x02,0x00],'parar histórico'));
 $('bs').addEventListener('click',send);
 $('hx').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bs').disabled) send()});
 $('hist').addEventListener('click',e=>{const h=e.target.dataset.h;if(h) $('hx').value=h});

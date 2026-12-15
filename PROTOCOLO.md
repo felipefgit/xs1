@@ -1,0 +1,246 @@
+# Protocolo do X-Watch Prisma (IDO IDW26), extraído do VeryFit 3.7.1
+
+Fonte: `com.watch.life` 3.7.1 (APKPure), biblioteca nativa `lib/armeabi-v7a/libVeryFitMulti.so`
+(pacote Java `com.veryfit.multi.nativeprotocol`). O app Java só passa um JSON e um número de evento
+(`Protocol.WriteJsonData(json, evt)`); quem monta os bytes é essa biblioteca em C.
+
+## Formato geral (protocolo "legado" de 20 bytes)
+
+`[cmd][key][dados…]`, no máximo 20 bytes por pacote (`PROTOCOL_TX_MAX_SIZE`), escrito em `0x0AF6`;
+as respostas chegam em `0x0AF7` começando pelos mesmos `cmd key`.
+
+| cmd | Grupo |
+|---|---|
+| `01` | OTA / atualização (não usar) |
+| `02` | Consultas (GET) |
+| `03` | Configurações (SET) |
+| `04` | Vínculo (bind/auth) — `04 02` desvincula, cuidado |
+| `05` | Notificações e chamadas |
+| `06` | Controle (música, câmera, medir pressão…) |
+| `07` | Eventos vindos do relógio |
+| `08` | Sincronização de saúde (histórico v2) |
+| `0A` | Clima |
+| `F0` | Sistema (reboot/shutdown — **não usar**) |
+| `33 DA AD …` | Protocolo v3 (quadros com CRC16) |
+
+## Comandos confirmados no código
+
+### Dados de hoje — `02 A0` (GET_LIVE_DATA)
+Envio: `02 A0`. Resposta (offsets a partir do `02`):
+
+| bytes | campo |
+|---|---|
+| 2–5 | passos (uint32 LE) |
+| 6–9 | calorias kcal (uint32 LE) |
+| 10–13 | distância em metros (uint32 LE) |
+| 14–17 | tempo ativo em segundos (uint32 LE) |
+| 18 | batimento atual (bpm) |
+
+### Acertar hora — `03 01` (SET_TIME)
+`03 01 [ano LE16] [mês] [dia] [hora] [min] [seg] [dia da semana]`
+(o dia da semana segue a convenção da IDO; a página usa segunda = 0, ainda **não confirmado** no relógio).
+
+### Histórico de saúde v2 — `08 xx` (src/main/cpp/protocol/v2_health_sync/protocol_health.c)
+- Início: `08 01 01 00`. O relógio responde `08 01 …` com os dias guardados por tipo
+  (log do app: "sport day, sleep day, heart rate, bp_day").
+- Para cada tipo: `08 <key> 01` pede, o relógio manda vários pacotes numerados, e o app fecha com `08 <key> 02`.
+  Keys usadas, na ordem do app: `03, 05, 04, 06, 07, 08, 09, 0A`.
+- Fim/parar: `08 02 00`.
+- O formato de cada pacote de dados ainda precisa ser capturado no relógio real (botão "Iniciar histórico").
+- Relógios mais novos podem usar o histórico **v3** (eventos `START_SYNC_V3_HEALTH`, protocolo `33 DA AD`).
+  A resposta de `02 02` (tabela de funções) diz qual o seu relógio suporta.
+
+## Tabela evento → bytes (extraída automaticamente)
+
+Coluna 1 = número do evento que o Java usa; coluna 2 = `cmd key`; coluna 3 = nome no código
+(vazio quando o nome não foi resolvido). Comandos `SET` têm dados depois do `cmd key`, com formato próprio.
+
+| Evento | Bytes | Nome |
+|---|---|---|
+| 100 (0x64) | `03 02` | APP_SET_ALARM |
+| 101 (0x65) | `03 20` | APP_SET_LONG_SIT |
+| 102 (0x66) | `03 21` | APP_SET_LOST_FIND |
+| 104 (0x68) | `03 01` | APP_SET_TIME |
+| 105 (0x69) | `03 03` | APP_SET_SPORT_GOAL |
+| 106 (0x6a) | `03 04` | APP_SET_SLEEP_GOAL |
+| 107 (0x6b) | `03 10` | APP_SET_USER_INFO |
+| 108 (0x6c) | `03 11` | APP_SET_UINT |
+| 109 (0x6d) | `03 22` | APP_SET_HAND |
+| 110 (0x6e) | `03 23` | APP_SET_APP_OS |
+| 111 (0x6f) | `03 30` | APP_SET_NOTICE |
+| 112 (0x70) | `03 24` | APP_SET_HEART_RATE_INTERVAL |
+| 113 (0x71) | `03 25` | APP_SET_HEART_RATE_MODE |
+| 114 (0x72) | `03 28` | APP_SET_UP_HAND_GESTURE |
+| 116 (0x74) | `03 29` | APP_SET_DO_NOT_DISTURB |
+| 117 (0x75) | `03 2A` | APP_SET_MUISC_ONOFF |
+| 118 (0x76) | `03 2B` | APP_SET_DISPLAY_MODE |
+| 119 (0x77) | `03 2C` | APP_SET_ONEKEY_SOS |
+| 120 (0x78) | `03 50` | APP_SET_HR_SENSOR_PARAM |
+| 121 (0x79) | `03 51` | APP_SET_GSENSOR_PARAM |
+| 122 (0x7a) | `03 52` | APP_SET_REAL_TIME_SENSOR_DATA |
+| 123 (0x7b) | `03 53` | APP_SET_START_MOTOT |
+| 124 (0x7c) | `03 12` | APP_SET_WATCH_DIAL |
+| 125 (0x7d) | `03 13` | APP_SET_SHORTCUT |
+| 126 (0x7e) | `03 14` | APP_SET_BP_CAL |
+| 127 (0x7f) | `06 06` | APP_SET_BP_MEASURE |
+| 128 (0x80) | `03 EC` | APP_SET_STRESS_CAL |
+| 129 (0x81) | `06 07` |  |
+| 150 (0x96) | `03 2D` | APP_SET_WEATHER_SWITCH |
+| 151 (0x97) | `03 2E` | APP_SET_SPORT_MODE_SELECT |
+| 152 (0x98) | `03 31` | APP_SET_SLEEP_PERIOD |
+| 153 (0x99) | `0A 01` | APP_WEATCHER_DATA |
+| 154 (0x9a) | `03 32` | APP_SET_SCREEN_BRIGHTNESS |
+| 155 (0x9b) | `03 33` | APP_SET_CONFIG_GPS |
+| 156 (0x9c) | `03 34` | APP_SET_CONTROL_GPS |
+| 157 (0x9d) | `03 35` | APP_SET_CONN_PARAM |
+| 158 (0x9e) | `03 36` | APP_SET_HOT_START_PARAM |
+| 159 (0x9f) | `03 41` | APP_SET_MENSTRUATION |
+| 160 (0xa0) | `03 42` | APP_SET_MENSTRUATION_REMIND |
+| 161 (0xa1) | `03 43` | APP_SET_CALORIE_DISTANCE_GOAL |
+| 162 (0xa2) | `03 44` | APP_SET_SPO2 |
+| 163 (0xa3) | `03 45` | APP_SET_PRESSURE |
+| 164 (0xa4) | `03 46` | APP_SET_SPORT_MODE_SORT |
+| 165 (0xa5) | `03 47` | APP_SET_WALK_REMINDER |
+| 166 (0xa6) | `03 48` | APP_SET_BREATHE_TRAIN |
+| 167 (0xa7) | `03 49` | APP_SET_ACTIVITY_SWITCH |
+| 168 (0xa8) | `03 60` | APP_SET_DRINK_WATER_REMINDER |
+| 169 (0xa9) | `0B 01` | APP_SET_IOT_BUTTON_NAME |
+| 170 (0xaa) | `0B 02` | APP_BLE_TO_APP_IOT_COMMAND |
+| 171 (0xab) | `03 61` | APP_SET_MENU_LIST |
+| 172 (0xac) | `03 2F` |  |
+| 173 (0xad) | `03 E2` |  |
+| 174 (0xae) | `03 E3` |  |
+| 175 (0xaf) | `03 55` |  |
+| 176 (0xb0) | `03 B4` |  |
+| 177 (0xb1) | `03 56` |  |
+| 178 (0xb2) | `03 57` |  |
+| 179 (0xb3) | `03 E4` |  |
+| 181 (0xb5) | `03 62` |  |
+| 182 (0xb6) | `03 63` |  |
+| 183 (0xb7) | `03 E5` |  |
+| 184 (0xb8) | `03 E6` |  |
+| 185 (0xb9) | `03 E7` |  |
+| 186 (0xba) | `03 E8` |  |
+| 187 (0xbb) | `03 E9` |  |
+| 188 (0xbc) | `03 EA` |  |
+| 190 (0xbe) | `03 EB` |  |
+| 191 (0xbf) | `03 ED` |  |
+| 192 (0xc0) | `03 EF` |  |
+| 193 (0xc1) | `03 F0` |  |
+| 194 (0xc2) | `05 06` | APP_SET_NOTICE_CALL_QUICK_REPLY_ON_OFF |
+| 195 (0xc3) | `03 F1` | APP_SET_DRINK_WATER_PLAN |
+| 196 (0xc4) | `03 F2` | APP_SET_ECG_REMINDER |
+| 197 (0xc5) | `03 F3` | APP_SET_GAME_TIME_REMINDER |
+| 198 (0xc6) | `03 F5` | APP_SET_STRIDE_DEVICE_SYNC |
+| 199 (0xc7) | `03 15` | APP_SET_DURING_EXERCISE |
+| 200 (0xc8) | `04 01` | APP_BIND_START |
+| 201 (0xc9) | `04 02` | APP_BIND_REMOVE |
+| 202 (0xca) | `04 03` | APP_AUTH |
+| 204 (0xcc) | `04 05` | APP_SET_ENCRYPTED_AUTH |
+| 205 (0xcd) | `04 06` |  |
+| 206 (0xce) | `05 07` | APP_SET_LOCATION_INFO_NOTIFY |
+| 210 (0xd2) | `03 58` | APP_SET_FALL_MONITORING_SWITCH |
+| 211 (0xd3) | `03 59` | APP_SET_SWITCH_MODE |
+| 300 (0x12c) | `02 04` | APP_APP_GET_MAC |
+| 301 (0x12d) | `02 01` |  |
+| 302 (0x12e) | `02 02` | APP_GET_FUNC_TABLE |
+| 304 (0x130) | `02 A0` | APP_GET_LIVE_DATA |
+| 305 (0x131) | `02 03` |  |
+| 306 (0x132) | `02 10` | APP_GET_NOTICE_STATUS |
+| 307 (0x133) | `02 20` |  |
+| 308 (0x134) | `02 21` |  |
+| 309 (0x135) | `09 07` |  |
+| 310 (0x136) | `02 A2` | APP_GET_HID_INFO |
+| 311 (0x137) | `02 07` |  |
+| 312 (0x138) | `02 A3` | APP_GET_GPS_INFO |
+| 313 (0x139) | `02 A4` |  |
+| 314 (0x13a) | `02 A5` | APP_GET_GPS_STATUS |
+| 315 (0x13b) | `02 11` |  |
+| 316 (0x13c) | `02 30` | APP_GET_DO_NOT_DISTURB |
+| 317 (0x13d) | `02 F0` |  |
+| 318 (0x13e) | `02 A6` |  |
+| 319 (0x13f) | `02 31` |  |
+| 320 (0x140) | `02 40` | APP_GET_ERROR_RECORD |
+| 321 (0x141) | `02 05` |  |
+| 322 (0x142) | `02 A7` | APP_GET_FLASH_BIN_INFO |
+| 323 (0x143) | `02 A8` |  |
+| 324 (0x144) | `02 60` |  |
+| 325 (0x145) | `02 B0` |  |
+| 326 (0x146) | `02 B1` |  |
+| 327 (0x147) | `02 B2` |  |
+| 328 (0x148) | `02 B3` |  |
+| 329 (0x149) | `02 B4` |  |
+| 330 (0x14a) | `02 B5` |  |
+| 331 (0x14b) | `02 43` |  |
+| 332 (0x14c) | `02 47` |  |
+| 333 (0x14d) | `02 B6` |  |
+| 334 (0x14e) | `02 E9` |  |
+| 335 (0x14f) | `02 EA` |  |
+| 336 (0x150) | `02 EB` |  |
+| 337 (0x151) | `02 F1` |  |
+| 338 (0x152) | `02 F2` |  |
+| 340 (0x154) | `02 A9` |  |
+| 342 (0x156) | `02 22` | APP_GET_UNIT |
+| 343 (0x157) | `02 46` |  |
+| 344 (0x158) | `02 23` | APP_GET_LEFT_RIGHT_WEAR_SETTINGS |
+| 345 (0x159) | `02 15` |  |
+| 348 (0x15c) | `02 48` | APP_GET_FIRMWARE_STATUS_INFO |
+| 349 (0x15d) | `02 58` |  |
+| 351 (0x15f) | `02 32` |  |
+| 352 (0x160) | `02 33` | APP_GET_SET_BT_NOTICE |
+| 353 (0x161) | `02 34` |  |
+| 354 (0x162) | `02 35` |  |
+| 356 (0x164) | `02 59` | APP_GET_DEVICE_CMEI |
+| 357 (0x165) | `02 5A` |  |
+| 359 (0x167) | `02 26` |  |
+| 361 (0x169) | `02 49` |  |
+| 362 (0x16a) | `02 4B` | APP_GET_FIRMWARE_DISPLAY_VERSION |
+| 400 (0x190) | `01 01` | APP_OTA_START |
+| 401 (0x191) | `01 02` |  |
+| 403 (0x193) | `F0 01` |  |
+| 404 (0x194) | `F0 02` |  |
+| 405 (0x195) | `03 D1` |  |
+| 406 (0x196) | `F0 03` | APP_SHUTDOWN |
+| 407 (0x197) | `01 03` |  |
+| 408 (0x198) | `F0 04` |  |
+| 409 (0x199) | `F0 05` |  |
+| 421 (0x1a5) | `02 F3` |  |
+| 422 (0x1a6) | `02 08` |  |
+| 423 (0x1a7) | `02 63` |  |
+| 424 (0x1a8) | `02 45` |  |
+| 425 (0x1a9) | `02 44` |  |
+| 511 (0x1ff) | `06 32` |  |
+| 512 (0x200) | `06 50` |  |
+| 513 (0x201) | `06 33` |  |
+| 516 (0x204) | `06 67` |  |
+| 517 (0x205) | `06 70` |  |
+| 518 (0x206) | `06 62` |  |
+| 577 (0x241) | `07 40` |  |
+| 578 (0x242) | `07 A0` |  |
+| 579 (0x243) | `07 A1` |  |
+| 580 (0x244) | `07 60` |  |
+| 582 (0x246) | `07 70` |  |
+| 583 (0x247) | `07 71` |  |
+| 591 (0x24f) | `07 61` |  |
+| 900 (0x384) | `FF 01` | APP_PROTOCOL_TEST_CMD_1 |
+| 1000 (0x3e8) | `B1 01` | IBEACON_WRITE_HEAD |
+| 1002 (0x3ea) | `B1 02` |  |
+| 1004 (0x3ec) | `B1 03` | IBEACON_WRITE_PASSWORD |
+| 1006 (0x3ee) | `B1 04` |  |
+| 1008 (0x3f0) | `B1 05` | IBEACON_GET_UUID |
+| 5510 (0x1586) | `03 E1` |  |
+| 6500 (0x1964) | `0A 02` |  |
+| 6501 (0x1965) | `0A 03` |  |
+| 6502 (0x1966) | `0A 04` |  |
+| 6503 (0x1967) | `0A 05` |  |
+| 6504 (0x1968) | `0A 06` |  |
+| 7625 (0x1dc9) | `11 30` |  |
+| 7901 (0x1edd) | `AA FE` |  |
+
+## Como foi extraído (para refazer numa versão nova)
+1. `unzip` do `.xapk` → `com.watch.life.apk` + `config.armeabi_v7a.apk` (tem as `.so`).
+2. `llvm-objdump -d --triple=thumbv7a-linux-androideabi libVeryFitMulti.so` (o código está sem otimização).
+3. Nomes dos eventos: função `protocol_util_vbus_evt_to_str` (cadeia de `cmp`).
+4. Bytes: switch grande na região 0x18667c–0x188a20, onde cada caso grava `cmd` em `[sp+0x110]` e `key` em `[sp+0x111]`
+   antes de `protocol_write_set_head`.
+5. Layout das respostas: funções do `jni_json_set_init` que convertem a struct em JSON (`totalStep`, `heartRate`…).
